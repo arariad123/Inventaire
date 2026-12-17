@@ -177,7 +177,7 @@ tr.non .qte{border-color:var(--accent)}
     <button class="btn btn-filtres" type="button" id="btnFiltres" aria-expanded="false">Plus de filtres</button>
     <button class="btn" type="button" id="btnEffacer">Effacer les filtres</button>
   </div>
-  <p class="compteur" id="compteur"></p>
+  <p class="compteur"><span id="compteur"></span> <button class="btn petit" type="button" id="btnNuls" hidden></button></p>
   <div class="cadre">
     <table id="liste">
       <thead><tr>
@@ -459,7 +459,7 @@ function magasinLocal() {
 
 /* ---------- État de la page ---------- */
 const $ = id => document.getElementById(id);
-const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: 'atraiter' };
+const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: 'atraiter', nuls: false };
 const E = {
   magasin: null, liste: {}, listePrete: false, ex: null, fermer: null,
   meta: null, famSurcharge: {}, catalogue: new Map(),
@@ -507,7 +507,7 @@ function passe(a, f) {
   if (f.fam && !norm(a.fam).includes(norm(f.fam))) return false;
   if (f.marque && !norm(a.marque).includes(norm(f.marque))) return false;
   if (f.cat && !norm(a.cat).includes(norm(f.cat))) return false;
-  if (a.nul) { if (f.etat !== 'nul' && !(f.texte && (f.etat === 'atraiter' || f.etat === ''))) return false; }
+  if (a.nul) { if (f.etat !== 'nul' && !((f.texte || f.nuls) && (f.etat === 'atraiter' || f.etat === ''))) return false; }
   else if (f.etat === 'nul') return false;
   if (f.etat === 'atraiter' && a.e.compte && a.e.ecart === 0) return false;
   if (f.etat === 'non' && a.e.compte) return false;
@@ -597,12 +597,17 @@ function creerLigne(a) {
 function afficherListe() {
   E.vue = E.articles.filter(a => passe(a, E.filtres));
   const visibles = E.vue.slice(0, E.limite);
+  /* Articles à stock nul qui correspondent aux filtres mais restent masqués : proposer de les afficher. */
+  const caches = !E.filtres.nuls && !E.filtres.texte && (E.filtres.fam || E.filtres.marque || E.filtres.cat) && (E.filtres.etat === 'atraiter' || E.filtres.etat === '')
+    ? E.articles.filter(a => a.nul && passe(a, { ...E.filtres, nuls: true })).length : 0;
+  $('btnNuls').hidden = !caches;
+  $('btnNuls').textContent = 'Afficher aussi ' + fmtQ(caches) + ' article' + (caches > 1 ? 's' : '') + ' à stock nul';
   $('lignes').replaceChildren(...visibles.map(creerLigne));
   $('compteur').textContent = E.articles.length ? fmtQ(E.vue.length) + ' article' + (E.vue.length > 1 ? 's' : '') + ' sur ' + fmtQ(E.perimetre.length) + ' à inventorier' + (E.vue.length > visibles.length ? ' · ' + visibles.length + ' affichés' : '') : '';
   $('zonePlus').hidden = E.vue.length <= visibles.length;
   const vide = $('videSaisie');
   vide.hidden = E.vue.length > 0;
-  vide.textContent = E.articles.length ? (E.filtres.etat === 'atraiter' && !E.filtres.texte ? 'Tout est compté et sans écart pour ces filtres.' : 'Aucun article ne correspond à ces filtres.')
+  vide.textContent = E.articles.length ? (caches ? 'Aucun article à inventorier pour ces filtres : les articles correspondants ont un stock logiciel nul.' : E.filtres.etat === 'atraiter' && !E.filtres.texte ? 'Tout est compté et sans écart pour ces filtres.' : 'Aucun article ne correspond à ces filtres.')
     : !E.ex ? (E.listePrete ? 'Aucun exercice. Cliquez sur « Nouvel exercice ».' : 'Chargement…')
     : (E.pret.stock ? 'Aucun stock importé. Importez le fichier Excel du stock logiciel pour commencer.' : 'Chargement des articles…');
 }
@@ -658,10 +663,11 @@ function appliquerFiltres() {
 }
 let minuterieTexte;
 $('fTexte').addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres.texte = $('fTexte').value; E.limite = 150; majTuiles(); afficherListe(); }, 180); });
-for (const [id, c] of [['fFam', 'fam'], ['fMarque', 'marque'], ['fCat', 'cat']]) $(id).addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres[c] = $(id).value.trim(); E.limite = 150; majTuiles(); afficherListe(); }, 180); });
+for (const [id, c] of [['fFam', 'fam'], ['fMarque', 'marque'], ['fCat', 'cat']]) $(id).addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres[c] = $(id).value.trim(); E.filtres.nuls = false; E.limite = 150; majTuiles(); afficherListe(); }, 180); });
 $('fEtat').addEventListener('change', () => { E.filtres.etat = $('fEtat').value; appliquerFiltres(); });
 $('btnEffacer').addEventListener('click', () => { E.filtres = { ...FILTRES_DEPART }; appliquerFiltres(); });
 $('btnFiltres').addEventListener('click', () => { const replie = $('filtres').classList.toggle('replie'); $('btnFiltres').setAttribute('aria-expanded', String(!replie)); $('btnFiltres').textContent = replie ? 'Plus de filtres' : 'Moins de filtres'; });
+$('btnNuls').addEventListener('click', () => { E.filtres.nuls = true; E.limite = 150; afficherListe(); });
 $('btnPlus').addEventListener('click', () => { E.limite += 150; afficherListe(); });
 $('tuiles').addEventListener('click', ev => { const t = ev.target.closest('.tuile'); if (!t) return; E.filtres = { ...FILTRES_DEPART, etat: t.dataset.etat }; if (location.hash !== '#saisie') location.hash = 'saisie'; appliquerFiltres(); });
 
