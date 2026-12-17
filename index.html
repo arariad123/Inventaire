@@ -663,7 +663,9 @@ function feuillesRapport() {
   const detail = a => [a.fam, a.code, a.it.r, a.it.d, a.marque, a.cat, a.e.pmp, a.e.base, a.e.phys, a.e.ecart, a.e.val, a.e.compte ? (a.e.ecart === 0 ? 'Sans écart' : 'Écart') : 'Non compté', a.e.compte ? fmtDate((E.saisies[a.code] || {}).t) : '', a.it.b];
   const ent = ['Famille', 'Code', 'Référence', 'Désignation', 'Marque', 'Catégorie', 'PMP', 'Stock logiciel (au comptage)', 'Physique', 'Écart', 'Valeur écart', 'État', 'Compté le', 'Stock logiciel (dernier import)'];
   const tri = l => [...l].sort((x, y) => x.fam.localeCompare(y.fam, 'fr') || x.it.o - y.it.o);
+  const simple = a => [a.code, a.it.r, a.it.d, a.fam, a.marque, a.e.base, a.e.phys, a.e.ecart, a.e.pmp, a.e.val, a.e.compte ? 'Écart' : 'Non compté'];
   return [
+    ['Écarts et non comptés', [['Code', 'Référence', 'Désignation', 'Famille', 'Marque', 'Qté logiciel', 'Qté physique', 'Écart', 'PMP', 'Valeur écart', 'État'], ...tri([...ecarts, ...non]).map(simple)]],
     ['Synthèse familles', [['Famille', 'Articles', 'Comptés', 'Non comptés', 'Avec écart', 'Valeur stock logiciel', 'Manquants', 'Excédents', 'Écart net'], ...familles.map(f => [f.fam, f.n, f.comptes, f.non, f.ecarts, f.valeur, f.manque, f.exces, f.manque + f.exces])]],
     ['Non comptés', [ent, ...tri(non).map(detail)]],
     ['Écarts', [ent, ...[...ecarts].sort((x, y) => x.fam.localeCompare(y.fam, 'fr') || Math.abs(y.e.val) - Math.abs(x.e.val)).map(detail)]],
@@ -684,7 +686,7 @@ $('btnExcel').addEventListener('click', () => {
   } catch (e) { dire('Le rapport n\'a pas pu être téléchargé. Utilisez « Copier le rapport » puis collez-le dans Excel.'); }
 });
 $('btnCopier').addEventListener('click', async () => {
-  const texte = feuillesRapport().slice(0, 3).map(([nom, lignes]) => nom + '\n' + lignes.map(l => l.map(c => c == null ? '' : typeof c === 'number' ? String(c).replace('.', ',') : String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n')).join('\n\n');
+  const texte = feuillesRapport().slice(0, 2).map(([nom, lignes]) => nom + '\n' + lignes.map(l => l.map(c => c == null ? '' : typeof c === 'number' ? String(c).replace('.', ',') : String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n')).join('\n\n');
   try { await navigator.clipboard.writeText(texte); dire('Rapport copié. Collez-le dans Excel.'); } catch (e) { dire('La copie a été refusée par le navigateur.'); }
 });
 
