@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inventaire</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Plan : outil de saisie dense, une colonne, bandeau de synthèse puis filtres puis tableau. Bleu pétrole pour l'action, couleurs d'état séparées. */
+:root{--fond:#f3f5f7;--carte:#fff;--trait:#d5dbe1;--texte:#17212b;--doux:#5b6875;--accent:#0f5e7a;--accent-clair:#e2f0f4;--ok:#1d7a4c;--ok-fond:#e1f3ea;--alerte:#9a5b00;--alerte-fond:#fdf0d5;--danger:#b3261e;--danger-fond:#fbe6e4;--titre:"Barlow Condensed","Arial Narrow",sans-serif;--corps:"IBM Plex Sans","Segoe UI",Arial,sans-serif;--mono:"IBM Plex Mono",Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--fond:#11171d;--carte:#1a222b;--trait:#313c47;--texte:#e6ebf0;--doux:#9aa7b4;--accent:#5fb6d3;--accent-clair:#17323d;--ok:#62c995;--ok-fond:#173326;--alerte:#f0b858;--alerte-fond:#3a2c10;--danger:#f2857d;--danger-fond:#40201d}}
+:root[data-theme="dark"]{color-scheme:dark;--fond:#11171d;--carte:#1a222b;--trait:#313c47;--texte:#e6ebf0;--doux:#9aa7b4;--accent:#5fb6d3;--accent-clair:#17323d;--ok:#62c995;--ok-fond:#173326;--alerte:#f0b858;--alerte-fond:#3a2c10;--danger:#f2857d;--danger-fond:#40201d}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--fond);color:var(--texte);font:15px/1.45 var(--corps);font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:var(--titre);font-weight:600;margin:0;text-wrap:balance;letter-spacing:.01em}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.page{max-width:1280px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.btn{border:1px solid var(--trait);background:var(--carte);border-radius:6px;padding:7px 12px;font-weight:500}
+.btn.principal{background:var(--accent);border-color:var(--accent);color:var(--carte)}
+.btn.petit{padding:3px 8px;font-size:13px}
+.pastille{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;white-space:nowrap}
+.pastille.ok{background:var(--ok-fond);color:var(--ok)}
+.pastille.alerte{background:var(--alerte-fond);color:var(--alerte)}
+.pastille.danger{background:var(--danger-fond);color:var(--danger)}
+.pastille.neutre{background:var(--accent-clair);color:var(--accent)}
+.mono{font-family:var(--mono);font-size:13px}
+.doux{color:var(--doux)}
+.droite{text-align:right}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page">
+
+<style>
+.entete{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.entete h1{font-size:30px;line-height:1}
+.titre{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.titre select{font-family:var(--titre);font-size:24px;font-weight:600;border:1px solid var(--trait);background:var(--carte);border-radius:6px;padding:2px 6px}
+.champ{border:1px solid var(--trait);background:var(--fond);border-radius:6px;padding:8px 10px;width:100%;font-size:16px}
+.entete .infos{font-size:13px;color:var(--doux)}
+.entete .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bandeau{border-radius:6px;padding:8px 12px;font-size:14px;background:var(--alerte-fond);color:var(--alerte)}
+.onglets{display:flex;gap:4px;border-bottom:1px solid var(--trait)}
+.onglets a{padding:8px 14px;text-decoration:none;color:var(--doux);font-weight:500;border-bottom:3px solid transparent;margin-bottom:-1px}
+.onglets a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+</style>
+<header class="entete">
+  <div>
+    <div class="titre"><h1>Inventaire</h1>
+      <select id="exercice" aria-label="Exercice"></select>
+      <button class="btn petit" type="button" id="btnExercice">Nouvel exercice</button></div>
+    <div class="infos" id="infoImport">Chargement des données…</div>
+  </div>
+  <div class="actions">
+    <span class="infos" id="infoSync"></span>
+    <button class="btn principal" id="btnImport" type="button">Importer un fichier Excel</button>
+    <input type="file" id="fichier" accept=".xlsx,.xls,.xlsm,.csv" hidden>
+  </div>
+</header>
+<div class="bandeau" id="bandeau" hidden></div>
+<nav class="onglets" aria-label="Vues">
+  <a href="#saisie" data-vue="saisie">Saisie</a>
+  <a href="#rapport" data-vue="rapport">Rapport</a>
+  <a href="#imports" data-vue="imports">Imports et alertes</a>
+</nav>
+
+<style>
+.tuiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.tuile{background:var(--carte);border:1px solid var(--trait);border-radius:8px;padding:10px 12px;text-align:left;display:flex;flex-direction:column;gap:2px}
+.tuile[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.tuile .lib{font-size:12px;color:var(--doux);text-transform:uppercase;letter-spacing:.05em}
+.tuile .val{font-family:var(--titre);font-size:28px;font-weight:600;line-height:1.1}
+.tuile .sous{font-size:12px;color:var(--doux)}
+.barre{height:5px;border-radius:3px;background:var(--trait);overflow:hidden;margin-top:4px}
+.barre i{display:block;height:100%;background:var(--ok);width:0}
+.tuile.alerte .val{color:var(--alerte)}
+@media (max-width:720px){.tuiles{grid-template-columns:repeat(3,1fr);gap:6px}.tuile{padding:6px 8px}.tuile .lib{font-size:10px;letter-spacing:0}.tuile .val{font-size:19px}.tuile .sous,.tuile .barre{display:none}}
+.tuile.danger .val{color:var(--danger)}
+</style>
+<section class="tuiles" id="tuiles" aria-label="Synthèse">
+  <button class="tuile" type="button" data-etat=""><span class="lib">Articles</span><span class="val" id="tTotal">–</span><span class="sous" id="tFam"></span></button>
+  <button class="tuile" type="button" data-etat="comptes"><span class="lib">Comptés</span><span class="val" id="tComptes">–</span><span class="barre"><i id="tBarre"></i></span><span class="sous" id="tJustes"></span></button>
+  <button class="tuile danger" type="button" data-etat="non"><span class="lib">Sans quantité physique</span><span class="val" id="tNon">–</span><span class="sous">à compter</span></button>
+  <button class="tuile" type="button" data-etat="ecart"><span class="lib">Avec écart</span><span class="val" id="tEcart">–</span><span class="sous" id="tEcartVal"></span></button>
+  <button class="tuile alerte" type="button" data-etat="signal"><span class="lib">Stock modifié</span><span class="val" id="tSignal">–</span><span class="sous">articles non comptés</span></button>
+</section>
+
+<style>
+.filtres{display:grid;grid-template-columns:2fr repeat(4,1fr) auto;gap:8px;align-items:end}
+.filtres label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--doux);min-width:0}
+.filtres input,.filtres select{border:1px solid var(--trait);background:var(--carte);border-radius:6px;padding:7px 9px;width:100%;min-width:0}
+@media (max-width:900px){.filtres{grid-template-columns:1fr 1fr}.filtres label:first-child{grid-column:1/-1}}
+.compteur{font-size:13px;color:var(--doux)}
+.cadre{background:var(--carte);border:1px solid var(--trait);border-radius:8px;overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--doux);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--trait);white-space:nowrap;background:var(--carte)}
+td{padding:7px 10px;border-bottom:1px solid var(--trait);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th.droite,td.droite{text-align:right}
+.des{font-weight:500}
+.sousligne{font-size:12px;color:var(--doux)}
+.phys{display:flex;gap:6px;justify-content:flex-end;align-items:center}
+.ajout{font-weight:600;min-width:34px;padding:6px 0}
+.qte{width:92px;text-align:right;border:1px solid var(--trait);border-radius:6px;padding:6px 8px;background:var(--fond);font-family:var(--mono)}
+tr.signal td:first-child{box-shadow:inset 3px 0 0 var(--alerte)}
+tr.non .qte{border-color:var(--accent)}
+.plus{display:flex;justify-content:center;padding:10px}
+.vide{padding:28px 16px;text-align:center;color:var(--doux)}
+@media (max-width:720px){
+  #liste thead{display:none}
+  #liste tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px;border-bottom:1px solid var(--trait)}
+  #liste td{padding:0;border:0}
+  #liste td.c-des{grid-column:1/-1;order:-1}
+  #liste td.c-fam,#liste td.c-pmp{font-size:12px;color:var(--doux)}
+  #liste td[data-lib]::before{content:attr(data-lib) " ";font-size:11px;color:var(--doux);text-transform:uppercase}
+  #liste td.droite{text-align:left}
+  #liste td.c-phys{grid-column:1/-1}
+  .qte{width:100%;font-size:16px;padding:9px}
+  .ajout{min-width:46px;padding:9px 0;font-size:16px}
+}
+</style>
+<section id="vue-saisie">
+  <div class="filtres">
+    <label>Recherche (code, référence, désignation, marque)
+      <input type="search" id="fTexte" placeholder="ex. filtre huile, P012312, 044605A284" autocomplete="off">
+    </label>
+    <label>Famille<input id="fFam" list="lFam" placeholder="Toutes" autocomplete="off"><datalist id="lFam"></datalist></label>
+    <label>Marque<input id="fMarque" list="lMarque" placeholder="Toutes" autocomplete="off"><datalist id="lMarque"></datalist></label>
+    <label>Catégorie<input id="fCat" list="lCat" placeholder="Toutes" autocomplete="off"><datalist id="lCat"></datalist></label>
+    <label>État
+      <select id="fEtat">
+        <option value="atraiter">À traiter : non comptés et écarts</option>
+        <option value="non">Sans quantité physique</option>
+        <option value="ecart">Avec écart</option>
+        <option value="signal">Stock modifié (non comptés)</option>
+        <option value="juste">Sans écart (masqués)</option>
+        <option value="comptes">Tous les comptés</option>
+        <option value="">Tous les articles</option>
+      </select>
+    </label>
+    <button class="btn" type="button" id="btnEffacer">Effacer les filtres</button>
+  </div>
+  <p class="compteur" id="compteur"></p>
+  <div class="cadre">
+    <table id="liste">
+      <thead><tr>
+        <th>Code</th><th>Référence</th><th>Désignation</th><th>Famille</th>
+        <th class="droite">PMP</th><th class="droite">Stock logiciel</th><th class="droite">Physique</th>
+        <th class="droite">Écart</th><th class="droite">Valeur écart</th>
+      </tr></thead>
+      <tbody id="lignes"></tbody>
+    </table>
+    <div class="vide" id="videSaisie" hidden></div>
+    <div class="plus" id="zonePlus" hidden><button class="btn" type="button" id="btnPlus">Afficher 150 articles de plus</button></div>
+  </div>
+</section>
+
+<style>
+.outils{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:end;justify-content:space-between}
+.outils label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--doux)}
+.outils select{border:1px solid var(--trait);background:var(--carte);border-radius:6px;padding:7px 9px;min-width:200px}
+.bloc{display:flex;flex-direction:column;gap:8px}
+.bloc h2{font-size:22px}
+.bloc h2 small{font-family:var(--corps);font-size:13px;font-weight:400;color:var(--doux);margin-left:6px}
+details.groupe{background:var(--carte);border:1px solid var(--trait);border-radius:8px}
+details.groupe>summary{padding:9px 12px;cursor:pointer;font-weight:600;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+details.groupe>summary .fin{margin-left:auto;font-weight:400;color:var(--doux);font-size:13px}
+details.groupe .dedans{overflow-x:auto;border-top:1px solid var(--trait)}
+.neg{color:var(--danger)}.pos{color:var(--ok)}
+tfoot td{font-weight:600;border-top:2px solid var(--trait);border-bottom:0}
+#vue-rapport,#vue-imports{display:flex;flex-direction:column;gap:18px}
+.titre-impression{display:none;font-family:var(--titre);font-size:24px;font-weight:600}
+@media print{
+  :root{--fond:#fff;--carte:#fff;--trait:#999;--texte:#000;--doux:#333;--accent:#000;--accent-clair:#eee;--ok:#000;--ok-fond:#fff;--alerte:#000;--alerte-fond:#fff;--danger:#000;--danger-fond:#fff}
+  body{font-size:11px}
+  .entete,.onglets,.tuiles,.bandeau,.outils,.message,#vue-saisie,#vue-imports{display:none!important}
+  .page{padding:0;max-width:none}
+  .titre-impression{display:block}
+  .cadre,details.groupe .dedans{overflow:visible}
+  td,th{padding:3px 6px}
+  tr{break-inside:avoid}
+  thead{display:table-header-group}
+  .bloc h2{break-after:avoid}
+}
+</style>
+<section id="vue-rapport" hidden>
+  <div class="titre-impression" id="titreImpression"></div>
+  <div class="outils">
+    <label>Famille du rapport<select id="rFam"></select></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" type="button" id="btnImprimer">Imprimer le rapport</button>
+      <button class="btn" type="button" id="btnCopier">Copier le rapport</button>
+      <button class="btn principal" type="button" id="btnExcel" hidden>Télécharger le rapport Excel</button>
+    </div>
+  </div>
+  <div class="bloc">
+    <h2>Synthèse par famille</h2>
+    <div class="cadre"><table id="tabFam">
+      <thead><tr><th>Famille</th><th class="droite">Articles</th><th class="droite">Comptés</th><th class="droite">Non comptés</th><th class="droite">Avec écart</th><th class="droite">Valeur stock logiciel</th><th class="droite">Manquants</th><th class="droite">Excédents</th><th class="droite">Écart net</th></tr></thead>
+      <tbody></tbody><tfoot></tfoot>
+    </table></div>
+  </div>
+  <div class="bloc">
+    <h2>Articles sans quantité physique <small id="rNonNb"></small></h2>
+    <div id="rNon" class="bloc"></div>
+  </div>
+  <div class="bloc">
+    <h2>Écarts par article <small id="rEcNb"></small></h2>
+    <div id="rEc" class="bloc"></div>
+  </div>
+</section>
+
+<style>
+.depot{border:2px dashed var(--trait);border-radius:10px;padding:22px 16px;text-align:center;background:var(--carte);display:flex;flex-direction:column;gap:8px;align-items:center}
+.depot.survol{border-color:var(--accent);background:var(--accent-clair)}
+.depot p{margin:0;max-width:65ch}
+dialog{border:1px solid var(--trait);border-radius:10px;background:var(--carte);color:var(--texte);padding:18px;max-width:min(520px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(10,15,20,.55)}
+dialog h2{font-size:22px;margin-bottom:8px}
+dialog ul{margin:8px 0;padding-left:20px}
+dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.message{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--texte);color:var(--fond);padding:9px 14px;border-radius:8px;font-size:14px;max-width:calc(100vw - 32px);z-index:5}
+</style>
+<section id="vue-imports" hidden>
+  <div class="depot" id="depot">
+    <p><strong>Déposez ici le fichier Excel du stock logiciel</strong> (colonnes Code, Référence, Désignation, PMP, BCS) ou le fichier des familles.</p>
+    <p class="doux">Vous pouvez réimporter le stock autant de fois que nécessaire. Les articles déjà comptés ne sont pas touchés : leur quantité physique et leur écart restent tels quels. Pour les articles non encore comptés, chaque quantité qui a changé est signalée.</p>
+    <button class="btn principal" type="button" id="btnImport2">Choisir un fichier</button>
+  </div>
+  <div class="bloc">
+    <h2>Quantités modifiées sur des articles non comptés <small id="iSigNb"></small></h2>
+    <div class="cadre"><table id="tabSig">
+      <thead><tr><th>Code</th><th>Désignation</th><th>Famille</th><th class="droite">Ancien stock</th><th class="droite">Nouveau stock</th><th>Modifié le</th></tr></thead>
+      <tbody></tbody>
+    </table><div class="vide" id="videSig" hidden>Aucune quantité modifiée en attente.</div></div>
+  </div>
+  <div class="bloc">
+    <h2>Historique des imports</h2>
+    <div class="cadre"><table id="tabJournal">
+      <thead><tr><th>Date</th><th>Fichier</th><th class="droite">Articles</th><th class="droite">Quantités modifiées</th><th class="droite">Comptés non touchés</th><th class="droite">Nouveaux</th><th class="droite">Absents</th><th class="droite">PMP modifiés</th></tr></thead>
+      <tbody></tbody>
+    </table><div class="vide" id="videJournal" hidden>Aucun import enregistré.</div></div>
+  </div>
+</section>
+
+<dialog id="dlg">
+  <h2 id="dlgTitre"></h2>
+  <div id="dlgCorps"></div>
+  <div class="pied">
+    <button class="btn" type="button" id="dlgNon">Annuler</button>
+    <button class="btn principal" type="button" id="dlgOui">Confirmer l'import</button>
+  </div>
+</dialog>
+<div class="message" id="message" role="status" hidden></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+
+<script id="logique">
+/* ---------- Logique pure (sans DOM) ---------- */
+const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+function nombre(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  if (v == null) return null;
+  const s = String(v).replace(/\s/g, '').replace(',', '.');
+  if (s === '') return null;
+  const n = Number(s);
+  return isFinite(n) ? n : null;
+}
+const arrondi = n => Math.round(n * 1000) / 1000;
+/* Quantité saisie : « 8 », « 8+1 », « 12-2 », ou « +1 » / « -1 » pour ajouter ou retirer à la quantité déjà saisie (deja). */
+function calculer(brut, deja) {
+  const s = String(brut).replace(/\s/g, '').replace(/,/g, '.');
+  if (!/^[+-]?\d+(\.\d+)?([+-]\d+(\.\d+)?)*$/.test(s)) return null;
+  const relatif = /^[+-]/.test(s);
+  if (relatif && deja == null && s[0] === '-') return null;
+  const total = s.match(/[+-]?\d+(\.\d+)?/g).reduce((t, x) => t + Number(x), relatif ? (deja || 0) : 0);
+  return arrondi(total);
+}
+
+/* Lit un tableau de lignes (tableau de tableaux) et reconnaît le type de fichier. */
+function lireLignes(lignes) {
+  let iEnt = -1;
+  for (let i = 0; i < Math.min(lignes.length, 15); i++) if ((lignes[i] || []).some(c => norm(c) === 'CODE')) { iEnt = i; break; }
+  if (iEnt < 0) return { erreur: "Colonne « Code » introuvable. Vérifiez que la première ligne contient les titres des colonnes." };
+  const ent = lignes[iEnt].map(norm);
+  const col = (...noms) => ent.findIndex(e => noms.some(n => e === n || e.startsWith(n)));
+  const c = { code: ent.indexOf('CODE'), ref: col('REFERENCE'), des: col('DESIGNATION'), pmp: ent.indexOf('PMP'), bcs: ent.indexOf('BCS'),
+    fam: col('FAMILLE'), marque: ent.indexOf('MARQUE'), cat: col('CATEGORIE'), unite: ent.indexOf('UNITE') };
+  const txt = (l, i) => i < 0 || l[i] == null ? '' : String(l[i]).trim();
+  const corps = lignes.slice(iEnt + 1).filter(l => l && txt(l, c.code) !== '');
+  if (c.fam >= 0) {
+    return { type: 'famille', lignes: corps.map(l => ({ code: txt(l, c.code), fam: txt(l, c.fam), marque: txt(l, c.marque), cat: txt(l, c.cat), unite: txt(l, c.unite) })) };
+  }
+  if (c.bcs < 0) return { erreur: "Colonne « BCS » (quantité du logiciel) introuvable dans ce fichier." };
+  const vus = new Map(); let doublons = 0, sansQte = 0;
+  for (const l of corps) {
+    const code = txt(l, c.code), b = nombre(l[c.bcs]);
+    if (b == null) sansQte++;
+    if (vus.has(code)) doublons++;
+    vus.set(code, { code, ref: txt(l, c.ref), des: txt(l, c.des), pmp: nombre(c.pmp < 0 ? null : l[c.pmp]) ?? 0, bcs: b ?? 0 });
+  }
+  return { type: 'stock', lignes: [...vus.values()], doublons, sansQte };
+}
+
+/* Compare le stock enregistré avec un nouveau fichier.
+   Un article déjà compté n'est jamais signalé : son écart reste celui du jour du comptage. */
+function comparer(ancien, lignes, t, saisies) {
+  const neuf = {}, modifs = [], nouveaux = [], absents = [];
+  let pmp = 0, figes = 0;
+  const premier = Object.keys(ancien).length === 0;
+  const compte = code => !!(saisies && saisies[code] && saisies[code].q != null);
+  lignes.forEach((l, i) => {
+    const a = ancien[l.code], it = { r: l.ref, d: l.des, p: l.pmp, b: l.bcs, o: i };
+    if (a) {
+      if (compte(l.code)) { if (a.b !== l.bcs) figes++; }
+      else if (a.b !== l.bcs) { it.cd = a.b; it.ct = t; modifs.push({ code: l.code, des: l.des, de: a.b, a: l.bcs }); }
+      else if (a.ct) { it.cd = a.cd; it.ct = a.ct; }
+      if (a.p !== l.pmp) pmp++;
+      if (a.n) it.n = a.n;
+    } else if (!premier) { it.n = t; nouveaux.push(l.code); }
+    neuf[l.code] = it;
+  });
+  let o = lignes.length;
+  for (const code of Object.keys(ancien)) if (!neuf[code]) {
+    const a = { ...ancien[code], o: o++ };
+    if (!a.ab) { a.ab = t; absents.push(code); }
+    neuf[code] = a;
+  }
+  return { neuf, modifs, nouveaux, absents, pmp, figes };
+}
+
+/* État d'un article. s = saisie {q, t, s, p} : s.s et s.p sont le stock logiciel et le PMP au moment du comptage. */
+function etat(it, s) {
+  const compte = !!s && s.q != null;
+  const base = compte && s.s != null ? s.s : it.b;
+  const pmp = compte && s.p != null ? s.p : it.p;
+  const ecart = compte ? arrondi(s.q - base) : null;
+  return { compte, phys: compte ? s.q : null, base, pmp, ecart, val: compte ? arrondi(ecart * pmp) : null, signal: !!it.ct && !compte };
+}
+
+/* Synthèse par famille. articles = [{fam, it, e}] */
+function parFamille(articles) {
+  const m = new Map();
+  for (const a of articles) {
+    let f = m.get(a.fam);
+    if (!f) m.set(a.fam, f = { fam: a.fam, n: 0, comptes: 0, non: 0, ecarts: 0, valeur: 0, manque: 0, exces: 0 });
+    f.n++; f.valeur += a.it.b * a.it.p;
+    if (a.e.compte) { f.comptes++; if (a.e.ecart !== 0) { f.ecarts++; if (a.e.val < 0) f.manque += a.e.val; else f.exces += a.e.val; } }
+    else f.non++;
+  }
+  return [...m.values()].sort((x, y) => y.n - x.n);
+}
+if (typeof module !== 'undefined') module.exports = { norm, nombre, calculer, lireLignes, comparer, etat, parFamille };
+</script>
+
+<script>
+/* ---------- Stockage : base Firebase partagée entre les appareils, ou navigateur seul ---------- */
+const cle = code => encodeURIComponent(code).replace(/\./g, '%2E');
+const decle = k => { try { return decodeURIComponent(k); } catch (e) { return k; } };
+const coder = m => { const r = {}; for (const k of Object.keys(m)) r[cle(k)] = m[k]; return r; };
+const decoder = m => { const r = {}; for (const k of Object.keys(m || {})) r[decle(k)] = m[k]; return r; };
+
+function magasinFirebase(url) {
+  firebase.initializeApp({ databaseURL: url });
+  const racine = firebase.database().ref('inventaire');
+  const ex = id => racine.child('exercices').child(id);
+  const suivre = (ref, cb) => { const f = s => cb(s.val()); ref.on('value', f); return () => ref.off('value', f); };
+  return {
+    distant: true,
+    connexion: cb => firebase.database().ref('.info/connected').on('value', s => cb(!!s.val())),
+    liste: cb => suivre(racine.child('liste'), v => cb(v || {})),
+    famille: cb => suivre(racine.child('famille'), v => cb(decoder(v))),
+    ouvrir(id, r) {
+      const arrets = [suivre(ex(id).child('stock'), v => r.stock(decoder(v))), suivre(ex(id).child('saisies'), v => r.saisies(decoder(v))), suivre(ex(id).child('meta'), v => r.meta(v))];
+      return () => arrets.forEach(a => a());
+    },
+    creerExercice: (id, info) => racine.child('liste').child(id).set(info),
+    ecrireStock: (id, stock) => ex(id).child('stock').set(coder(stock)),
+    ecrireMeta: (id, meta) => ex(id).child('meta').set(meta),
+    ecrireSaisie: (id, code, v) => v ? ex(id).child('saisies').child(cle(code)).set(v) : ex(id).child('saisies').child(cle(code)).remove(),
+    ecrireFamille: diff => racine.child('famille').update(coder(diff))
+  };
+}
+function magasinLocal() {
+  const CLE = 'inventaire-local';
+  let d = { liste: {}, famille: {}, ex: {} };
+  try { d = { ...d, ...JSON.parse(localStorage.getItem(CLE) || '{}') }; } catch (e) {}
+  const copie = v => JSON.parse(JSON.stringify(v ?? null));
+  let ecoutes = [];
+  const garder = quoi => { try { localStorage.setItem(CLE, JSON.stringify(d)); } catch (e) {} ecoutes.filter(x => x.quoi === quoi).forEach(x => x.f()); };
+  const suivre = (quoi, f) => { const x = { quoi, f }; ecoutes.push(x); f(); return () => { ecoutes = ecoutes.filter(y => y !== x); }; };
+  const ex = id => (d.ex[id] = d.ex[id] || { stock: {}, saisies: {}, meta: null });
+  return {
+    distant: false,
+    connexion() {},
+    liste: cb => suivre('liste', () => cb(copie(d.liste) || {})),
+    famille: cb => suivre('famille', () => cb(copie(d.famille) || {})),
+    ouvrir(id, r) {
+      const arrets = [suivre('stock/' + id, () => r.stock(copie(ex(id).stock) || {})), suivre('saisies/' + id, () => r.saisies(copie(ex(id).saisies) || {})), suivre('meta/' + id, () => r.meta(copie(ex(id).meta)))];
+      return () => arrets.forEach(a => a());
+    },
+    async creerExercice(id, info) { d.liste[id] = info; garder('liste'); },
+    async ecrireStock(id, stock) { ex(id).stock = copie(stock); garder('stock/' + id); },
+    async ecrireMeta(id, meta) { ex(id).meta = copie(meta); garder('meta/' + id); },
+    async ecrireSaisie(id, code, v) { if (v) ex(id).saisies[code] = v; else delete ex(id).saisies[code]; garder('saisies/' + id); },
+    async ecrireFamille(diff) { Object.assign(d.famille, diff); garder('famille'); }
+  };
+}
+
+/* ---------- État de la page ---------- */
+const $ = id => document.getElementById(id);
+const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: 'atraiter' };
+const E = {
+  magasin: null, liste: {}, listePrete: false, ex: null, fermer: null,
+  meta: null, famSurcharge: {}, catalogue: new Map(),
+  stock: {}, saisies: {}, articles: [], vue: [], limite: 150,
+  pret: { stock: false, meta: false, saisies: false },
+  filtres: { ...FILTRES_DEPART }, rFam: '', importEnCours: false
+};
+const fmtQ = n => n == null ? '' : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(n);
+const fmtDA = n => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(n) + ' DA';
+const fmtSigne = n => (n > 0 ? '+' : '') + fmtQ(n);
+const fmtDate = t => t ? new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+function el(balise, attrs, ...enfants) {
+  const n = document.createElement(balise);
+  for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else n.setAttribute(k, v === true ? '' : v); }
+  for (const c of enfants.flat(Infinity)) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return n;
+}
+function mettre(noeud, ...enfants) { noeud.replaceChildren(...enfants.flat(Infinity).filter(c => c != null && c !== false)); }
+let minuterieMsg;
+function dire(texte) { const m = $('message'); m.textContent = texte; m.hidden = false; clearTimeout(minuterieMsg); minuterieMsg = setTimeout(() => { m.hidden = true; }, 5000); }
+function bandeau(texte) { const b = $('bandeau'); b.textContent = texte || ''; b.hidden = !texte; }
+const nomExercice = () => (E.ex && E.liste[E.ex] && E.liste[E.ex].nom) || '';
+
+/* ---------- Données dérivées ---------- */
+function infosFamille(code) {
+  const s = E.famSurcharge[code] || E.catalogue.get(code);
+  return s ? { fam: s[0] || 'SANS FAMILLE', marque: s[1] || '', cat: s[2] || '', unite: s[3] || '' } : { fam: 'SANS FAMILLE', marque: '', cat: '', unite: '' };
+}
+function recalculer() {
+  E.articles = Object.keys(E.stock).map(code => {
+    const it = E.stock[code], f = infosFamille(code);
+    return { code, it, ...f, e: etat(it, E.saisies[code]), cle: norm([code, it.r, it.d, f.marque, f.cat, f.fam].join(' ')) };
+  }).sort((a, b) => a.it.o - b.it.o);
+}
+function passe(a, f) {
+  if (f.fam && !norm(a.fam).includes(norm(f.fam))) return false;
+  if (f.marque && !norm(a.marque).includes(norm(f.marque))) return false;
+  if (f.cat && !norm(a.cat).includes(norm(f.cat))) return false;
+  if (f.etat === 'atraiter' && a.e.compte && a.e.ecart === 0) return false;
+  if (f.etat === 'non' && a.e.compte) return false;
+  if (f.etat === 'comptes' && !a.e.compte) return false;
+  if (f.etat === 'ecart' && !(a.e.compte && a.e.ecart !== 0)) return false;
+  if (f.etat === 'juste' && !(a.e.compte && a.e.ecart === 0)) return false;
+  if (f.etat === 'signal' && !a.e.signal) return false;
+  if (f.texte) { for (const mot of norm(f.texte).split(/\s+/)) if (mot && !a.cle.includes(mot)) return false; }
+  return true;
+}
+
+/* ---------- Synthèse et filtres ---------- */
+function majTuiles() {
+  const A = E.articles, comptes = A.filter(a => a.e.compte), ecarts = comptes.filter(a => a.e.ecart !== 0);
+  const net = ecarts.reduce((s, a) => s + a.e.val, 0);
+  $('tTotal').textContent = fmtQ(A.length);
+  $('tFam').textContent = new Set(A.map(a => a.fam)).size + ' familles';
+  $('tComptes').textContent = fmtQ(comptes.length) + ' / ' + fmtQ(A.length);
+  $('tBarre').style.width = (A.length ? 100 * comptes.length / A.length : 0) + '%';
+  $('tJustes').textContent = 'dont ' + fmtQ(comptes.length - ecarts.length) + ' sans écart, masqués';
+  $('tNon').textContent = fmtQ(A.length - comptes.length);
+  $('tEcart').textContent = fmtQ(ecarts.length);
+  $('tEcartVal').textContent = ecarts.length ? 'écart net ' + (net > 0 ? '+' : '') + fmtDA(net) : 'aucun écart saisi';
+  $('tSignal').textContent = fmtQ(A.filter(a => a.e.signal).length);
+  document.querySelectorAll('.tuile').forEach(t => t.setAttribute('aria-pressed', String(t.dataset.etat === E.filtres.etat)));
+  const m = E.meta;
+  $('infoImport').textContent = !E.ex ? (E.listePrete ? 'Créez un exercice pour commencer.' : 'Chargement des données…')
+    : !A.length ? (E.pret.stock ? 'Aucun stock importé pour cet exercice.' : 'Chargement des données…')
+    : 'Stock logiciel du ' + fmtDate(m && m.t) + (m && m.fichier ? ' · ' + m.fichier : '');
+}
+function remplirSelect(sel, valeurs, tous, courant) {
+  sel.replaceChildren(el('option', { value: '', text: tous }), ...valeurs.map(([v, n]) => el('option', { value: v, text: v + ' (' + n + ')' })));
+  sel.value = valeurs.some(([v]) => v === courant) ? courant : '';
+}
+function remplirListe(liste, valeurs) {
+  const signature = valeurs.map(v => v.join(':')).join('|');
+  if (liste._signature === signature) return;
+  liste._signature = signature;
+  liste.replaceChildren(...valeurs.map(([v, n]) => el('option', { value: v, label: n + ' article' + (n > 1 ? 's' : '') })));
+}
+function majSelects() {
+  const compter = c => { const m = new Map(); for (const a of E.articles) if (a[c]) m.set(a[c], (m.get(a[c]) || 0) + 1); return [...m.entries()].sort((x, y) => x[0].localeCompare(y[0], 'fr')); };
+  const fams = compter('fam');
+  remplirListe($('lFam'), fams); remplirListe($('lMarque'), compter('marque')); remplirListe($('lCat'), compter('cat'));
+  remplirSelect($('rFam'), fams, 'Toutes les familles', E.rFam);
+}
+
+/* ---------- Tableau de saisie ---------- */
+function pastilleEcart(e) {
+  if (!e.compte) return el('span', { class: 'pastille neutre', text: 'à compter' });
+  if (e.ecart === 0) return el('span', { class: 'pastille ok', text: '0' });
+  return el('span', { class: 'pastille ' + (e.ecart < 0 ? 'danger' : 'alerte'), text: fmtSigne(e.ecart) });
+}
+function remplirLigne(tr, a, garderSaisie) {
+  const { it, e } = a, s = E.saisies[a.code], c = tr._c;
+  tr.className = (e.signal ? 'signal ' : '') + (e.compte ? '' : 'non');
+  mettre(c.stock, fmtQ(e.base), a.unite && a.unite !== 'Unité' ? el('span', { class: 'sousligne', text: ' ' + a.unite }) : null,
+    e.signal ? el('div', {}, el('span', { class: 'pastille alerte', title: 'Quantité modifiée à l\'import du ' + fmtDate(it.ct), text: fmtQ(it.cd) + ' → ' + fmtQ(it.b) })) : null,
+    e.compte && it.b !== e.base ? el('div', { class: 'sousligne', text: 'logiciel aujourd\'hui : ' + fmtQ(it.b) }) : null);
+  c.pmp.textContent = fmtDA(e.pmp);
+  c.sous.textContent = [a.marque, a.cat].filter(Boolean).join(' · ');
+  mettre(c.marques, it.n ? el('span', { class: 'pastille neutre', text: 'nouveau' }) : null, it.ab ? el('span', { class: 'pastille alerte', text: 'absent du dernier fichier' }) : null);
+  if (!(garderSaisie && document.activeElement === c.saisie)) c.saisie.value = e.compte ? String(e.phys) : '';
+  c.plus.hidden = !e.compte;
+  c.saisie.title = e.compte && s ? 'Compté le ' + fmtDate(s.t) : '';
+  mettre(c.ecart, pastilleEcart(e));
+  c.val.textContent = e.compte && e.ecart !== 0 ? (e.val > 0 ? '+' : '') + fmtDA(e.val) : '';
+  c.val.className = 'droite c-val ' + (e.val < 0 ? 'neg' : e.val > 0 ? 'pos' : '');
+}
+function creerLigne(a) {
+  const c = {};
+  const saisie = c.saisie = el('input', { class: 'qte', type: 'text', inputmode: 'decimal', autocomplete: 'off', id: 'q-' + a.code, 'data-code': a.code, 'aria-label': 'Quantité physique de ' + a.it.d, placeholder: '–' });
+  const tr = el('tr', { 'data-code': a.code },
+    el('td', { class: 'mono c-code', text: a.code }),
+    el('td', { class: 'mono c-ref', text: a.it.r }),
+    el('td', { class: 'c-des' }, el('div', { class: 'des', text: a.it.d }), c.sous = el('div', { class: 'sousligne' }), c.marques = el('div', {})),
+    el('td', { class: 'c-fam', text: a.fam }),
+    c.pmp = el('td', { class: 'droite c-pmp', 'data-lib': 'PMP' }),
+    c.stock = el('td', { class: 'droite c-stock', 'data-lib': 'Stock logiciel' }),
+    el('td', { class: 'droite c-phys' }, el('div', { class: 'phys' }, saisie, c.plus = el('button', { class: 'btn petit ajout', type: 'button', 'data-ajout': a.code, title: 'Ajouter une quantité trouvée en plus', 'aria-label': 'Ajouter à la quantité de ' + a.it.d, text: '+' }))),
+    c.ecart = el('td', { class: 'droite c-ecart', 'data-lib': 'Écart' }),
+    c.val = el('td', { class: 'droite c-val' }));
+  tr._c = c;
+  remplirLigne(tr, a, false);
+  return tr;
+}
+function afficherListe() {
+  E.vue = E.articles.filter(a => passe(a, E.filtres));
+  const visibles = E.vue.slice(0, E.limite);
+  $('lignes').replaceChildren(...visibles.map(creerLigne));
+  $('compteur').textContent = E.articles.length ? fmtQ(E.vue.length) + ' article' + (E.vue.length > 1 ? 's' : '') + ' sur ' + fmtQ(E.articles.length) + (E.vue.length > visibles.length ? ' · ' + visibles.length + ' affichés' : '') : '';
+  $('zonePlus').hidden = E.vue.length <= visibles.length;
+  const vide = $('videSaisie');
+  vide.hidden = E.vue.length > 0;
+  vide.textContent = E.articles.length ? (E.filtres.etat === 'atraiter' && !E.filtres.texte ? 'Tout est compté et sans écart pour ces filtres.' : 'Aucun article ne correspond à ces filtres.')
+    : !E.ex ? (E.listePrete ? 'Aucun exercice. Cliquez sur « Nouvel exercice ».' : 'Chargement…')
+    : (E.pret.stock ? 'Aucun stock importé. Importez le fichier Excel du stock logiciel pour commencer.' : 'Chargement des articles…');
+}
+/* Mise à jour sur place, sans reconstruire les lignes ni toucher au champ en cours de saisie. */
+function rafraichirLignes() {
+  const parCode = new Map(E.articles.map(a => [a.code, a]));
+  for (const tr of $('lignes').children) { const a = parCode.get(tr.dataset.code); if (a) remplirLigne(tr, a, true); }
+}
+function toutMettreAJour(reconstruire) {
+  recalculer(); majTuiles(); majSelects();
+  const saisieActive = document.activeElement && document.activeElement.classList.contains('qte');
+  if (reconstruire || (!$('lignes').children.length && !saisieActive)) afficherListe(); else rafraichirLignes();
+  if (!$('vue-rapport').hidden) afficherRapport();
+  if (!$('vue-imports').hidden) afficherImports();
+}
+
+/* ---------- Saisie d'une quantité physique ---------- */
+function enregistrer(code, q) {
+  const it = E.stock[code]; if (!it || !E.ex) return;
+  const avant = E.saisies[code], dejaCompte = !!avant && avant.q != null;
+  if (q == null && !dejaCompte) return;
+  if (dejaCompte && avant.q === q) return;
+  /* Une correction garde le stock et le PMP du premier comptage : l'écart reste calculé sur le stock du jour du comptage. */
+  const v = q == null ? null : { q, t: Date.now(), s: dejaCompte && avant.s != null ? avant.s : it.b, p: dejaCompte && avant.p != null ? avant.p : it.p };
+  Promise.resolve(E.magasin.ecrireSaisie(E.ex, code, v)).catch(() => dire('La quantité de ' + code + ' n\'a pas pu être enregistrée. Vérifiez la connexion puis saisissez-la de nouveau.'));
+}
+$('lignes').addEventListener('change', ev => {
+  const i = ev.target; if (!i.classList.contains('qte')) return;
+  const brut = i.value.replace(/\s/g, ''), avant = E.saisies[i.dataset.code], deja = avant && avant.q != null ? avant.q : null;
+  if (brut === '') { enregistrer(i.dataset.code, null); return; }
+  if (brut === '+' || brut === '-') { i.value = deja == null ? '' : String(deja); return; }
+  const q = calculer(brut, deja);
+  if (q == null || q < 0) { dire('Quantité non valide. Exemples : 8, ou 8+1, ou +1 pour ajouter à la quantité déjà saisie.'); i.value = deja == null ? '' : String(deja); return; }
+  i.value = String(q);
+  enregistrer(i.dataset.code, q);
+});
+$('lignes').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-ajout]'); if (!b) return;
+  const i = $('q-' + b.dataset.ajout); i.value = '+'; i.focus(); i.setSelectionRange(1, 1);
+});
+$('lignes').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || !ev.target.classList.contains('qte')) return;
+  ev.preventDefault();
+  const champs = [...$('lignes').querySelectorAll('.qte')], suivant = champs[champs.indexOf(ev.target) + 1];
+  if (suivant) { suivant.focus(); suivant.select(); } else ev.target.blur();
+});
+
+/* ---------- Filtres ---------- */
+function appliquerFiltres() {
+  E.limite = 150;
+  $('fTexte').value = E.filtres.texte; $('fFam').value = E.filtres.fam; $('fMarque').value = E.filtres.marque; $('fCat').value = E.filtres.cat; $('fEtat').value = E.filtres.etat;
+  majTuiles(); afficherListe();
+}
+let minuterieTexte;
+$('fTexte').addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres.texte = $('fTexte').value; E.limite = 150; majTuiles(); afficherListe(); }, 180); });
+for (const [id, c] of [['fFam', 'fam'], ['fMarque', 'marque'], ['fCat', 'cat']]) $(id).addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres[c] = $(id).value.trim(); E.limite = 150; majTuiles(); afficherListe(); }, 180); });
+$('fEtat').addEventListener('change', () => { E.filtres.etat = $('fEtat').value; appliquerFiltres(); });
+$('btnEffacer').addEventListener('click', () => { E.filtres = { ...FILTRES_DEPART }; appliquerFiltres(); });
+$('btnPlus').addEventListener('click', () => { E.limite += 150; afficherListe(); });
+$('tuiles').addEventListener('click', ev => { const t = ev.target.closest('.tuile'); if (!t) return; E.filtres = { ...FILTRES_DEPART, etat: t.dataset.etat }; if (location.hash !== '#saisie') location.hash = 'saisie'; appliquerFiltres(); });
+
+/* ---------- Rapport : uniquement les articles non comptés et les écarts ---------- */
+function donneesRapport() {
+  const A = E.articles.filter(a => !E.rFam || a.fam === E.rFam);
+  const non = A.filter(a => !a.e.compte);
+  const ecarts = A.filter(a => a.e.compte && a.e.ecart !== 0).sort((x, y) => Math.abs(y.e.val) - Math.abs(x.e.val));
+  return { A, non, ecarts, familles: parFamille(A) };
+}
+function grouper(liste) { const m = new Map(); for (const a of liste) { if (!m.has(a.fam)) m.set(a.fam, []); m.get(a.fam).push(a); } return [...m.entries()].sort((x, y) => y[1].length - x[1].length); }
+const classeVal = v => 'droite ' + (v < 0 ? 'neg' : v > 0 ? 'pos' : '');
+const signeDA = v => v ? (v > 0 ? '+' : '') + fmtDA(v) : '0 DA';
+function afficherRapport() {
+  const { non, ecarts, familles } = donneesRapport();
+  const tot = familles.reduce((t, f) => ({ n: t.n + f.n, comptes: t.comptes + f.comptes, non: t.non + f.non, ecarts: t.ecarts + f.ecarts, valeur: t.valeur + f.valeur, manque: t.manque + f.manque, exces: t.exces + f.exces }), { n: 0, comptes: 0, non: 0, ecarts: 0, valeur: 0, manque: 0, exces: 0 });
+  const ligneFam = (f, titre) => [el('td', { text: titre }), el('td', { class: 'droite', text: fmtQ(f.n) }), el('td', { class: 'droite', text: fmtQ(f.comptes) }),
+    el('td', { class: 'droite' }, f.non ? el('span', { class: 'pastille danger', text: fmtQ(f.non) }) : '0'), el('td', { class: 'droite', text: fmtQ(f.ecarts) }),
+    el('td', { class: 'droite', text: fmtDA(f.valeur) }), el('td', { class: classeVal(f.manque), text: signeDA(f.manque) }), el('td', { class: classeVal(f.exces), text: signeDA(f.exces) }), el('td', { class: classeVal(f.manque + f.exces), text: signeDA(f.manque + f.exces) })];
+  mettre($('tabFam').tBodies[0], familles.map(f => el('tr', {}, ligneFam(f, f.fam))));
+  mettre($('tabFam').tFoot, familles.length > 1 ? el('tr', {}, ligneFam(tot, 'Total')) : null);
+  $('rNonNb').textContent = fmtQ(non.length) + ' article' + (non.length > 1 ? 's' : '');
+  $('rEcNb').textContent = fmtQ(ecarts.length) + ' article' + (ecarts.length > 1 ? 's' : '') + (ecarts.length ? ' · écart net ' + signeDA(tot.manque + tot.exces) : '');
+  const MAX = E.impression ? Infinity : 300;
+  const bloc = (liste, entetes, cellules, fin, vide) => liste.length ? grouper(liste).map(([fam, arts], i) => el('details', { class: 'groupe', open: E.impression || (i === 0 && arts.length <= 60) },
+    el('summary', {}, fam, el('span', { class: 'pastille neutre', text: fmtQ(arts.length) }), el('span', { class: 'fin', text: fin(arts) })),
+    el('div', { class: 'dedans' }, el('table', {}, el('thead', {}, el('tr', {}, entetes.map(([t, d]) => el('th', { class: d ? 'droite' : '', text: t })))),
+      el('tbody', {}, arts.slice(0, MAX).map(a => el('tr', {}, cellules(a))))),
+      arts.length > MAX ? el('div', { class: 'vide', text: 'Et ' + fmtQ(arts.length - MAX) + ' autres articles : la liste complète est dans le rapport Excel.' }) : null))) : [el('div', { class: 'cadre' }, el('div', { class: 'vide', text: vide }))];
+  mettre($('rNon'), bloc(non, [['Code'], ['Référence'], ['Désignation'], ['Marque'], ['Stock logiciel', 1], ['PMP', 1], ['Valeur', 1]],
+    a => [el('td', { class: 'mono', text: a.code }), el('td', { class: 'mono', text: a.it.r }), el('td', { text: a.it.d }), el('td', { text: a.marque }), el('td', { class: 'droite', text: fmtQ(a.it.b) }), el('td', { class: 'droite', text: fmtDA(a.it.p) }), el('td', { class: 'droite', text: fmtDA(a.it.b * a.it.p) })],
+    arts => 'valeur ' + fmtDA(arts.reduce((s, a) => s + a.it.b * a.it.p, 0)), 'Tous les articles ont une quantité physique.'));
+  mettre($('rEc'), bloc(ecarts, [['Code'], ['Référence'], ['Désignation'], ['Stock au comptage', 1], ['Physique', 1], ['Écart', 1], ['PMP', 1], ['Valeur écart', 1], ['Compté le']],
+    a => [el('td', { class: 'mono', text: a.code }), el('td', { class: 'mono', text: a.it.r }), el('td', { text: a.it.d }), el('td', { class: 'droite', text: fmtQ(a.e.base) }), el('td', { class: 'droite', text: fmtQ(a.e.phys) }), el('td', { class: classeVal(a.e.ecart), text: fmtSigne(a.e.ecart) }), el('td', { class: 'droite', text: fmtDA(a.e.pmp) }), el('td', { class: classeVal(a.e.val), text: signeDA(a.e.val) }), el('td', { text: fmtDate((E.saisies[a.code] || {}).t) })],
+    arts => 'écart net ' + signeDA(arts.reduce((s, a) => s + a.e.val, 0)), 'Aucun écart sur les articles comptés.'));
+}
+function feuillesRapport() {
+  const { A, non, ecarts, familles } = donneesRapport();
+  const detail = a => [a.fam, a.code, a.it.r, a.it.d, a.marque, a.cat, a.e.pmp, a.e.base, a.e.phys, a.e.ecart, a.e.val, a.e.compte ? (a.e.ecart === 0 ? 'Sans écart' : 'Écart') : 'Non compté', a.e.compte ? fmtDate((E.saisies[a.code] || {}).t) : '', a.it.b];
+  const ent = ['Famille', 'Code', 'Référence', 'Désignation', 'Marque', 'Catégorie', 'PMP', 'Stock logiciel (au comptage)', 'Physique', 'Écart', 'Valeur écart', 'État', 'Compté le', 'Stock logiciel (dernier import)'];
+  const tri = l => [...l].sort((x, y) => x.fam.localeCompare(y.fam, 'fr') || x.it.o - y.it.o);
+  return [
+    ['Synthèse familles', [['Famille', 'Articles', 'Comptés', 'Non comptés', 'Avec écart', 'Valeur stock logiciel', 'Manquants', 'Excédents', 'Écart net'], ...familles.map(f => [f.fam, f.n, f.comptes, f.non, f.ecarts, f.valeur, f.manque, f.exces, f.manque + f.exces])]],
+    ['Non comptés', [ent, ...tri(non).map(detail)]],
+    ['Écarts', [ent, ...[...ecarts].sort((x, y) => x.fam.localeCompare(y.fam, 'fr') || Math.abs(y.e.val) - Math.abs(x.e.val)).map(detail)]],
+    ['Détail complet', [ent, ...tri(A).map(detail)]]
+  ];
+}
+$('rFam').addEventListener('change', () => { E.rFam = $('rFam').value; afficherRapport(); });
+$('btnExcel').hidden = false;
+$('btnImprimer').addEventListener('click', () => window.print());
+addEventListener('beforeprint', () => { if ($('vue-rapport').hidden) { location.hash = 'rapport'; for (const v of ['saisie', 'imports']) $('vue-' + v).hidden = true; $('vue-rapport').hidden = false; }
+  E.impression = true; $('titreImpression').textContent = 'Inventaire ' + nomExercice() + (E.rFam ? ' · ' + E.rFam : '') + ' · rapport du ' + fmtDate(Date.now()); afficherRapport(); });
+addEventListener('afterprint', () => { E.impression = false; afficherRapport(); });
+$('btnExcel').addEventListener('click', () => {
+  try {
+    const wb = XLSX.utils.book_new();
+    for (const [nom, lignes] of feuillesRapport()) { const ws = XLSX.utils.aoa_to_sheet(lignes); ws['!cols'] = lignes[0].map((t, i) => ({ wch: Math.min(46, Math.max(String(t).length + 2, ...lignes.slice(1, 200).map(l => String(l[i] ?? '').length + 1))) })); XLSX.utils.book_append_sheet(wb, ws, nom); }
+    XLSX.writeFile(wb, 'Rapport_inventaire_' + (nomExercice() || 'x').replace(/[^A-Za-z0-9]+/g, '_') + '_' + new Date().toISOString().slice(0, 10) + (E.rFam ? '_' + E.rFam.replace(/[^A-Za-z0-9]+/g, '_') : '') + '.xlsx');
+  } catch (e) { dire('Le rapport n\'a pas pu être téléchargé. Utilisez « Copier le rapport » puis collez-le dans Excel.'); }
+});
+$('btnCopier').addEventListener('click', async () => {
+  const texte = feuillesRapport().slice(0, 3).map(([nom, lignes]) => nom + '\n' + lignes.map(l => l.map(c => c == null ? '' : typeof c === 'number' ? String(c).replace('.', ',') : String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n')).join('\n\n');
+  try { await navigator.clipboard.writeText(texte); dire('Rapport copié. Collez-le dans Excel.'); } catch (e) { dire('La copie a été refusée par le navigateur.'); }
+});
+
+/* ---------- Imports et alertes ---------- */
+function afficherImports() {
+  const sig = E.articles.filter(a => a.e.signal);
+  $('iSigNb').textContent = fmtQ(sig.length) + ' article' + (sig.length > 1 ? 's' : '');
+  mettre($('tabSig').tBodies[0], sig.map(a => el('tr', {}, el('td', { class: 'mono', text: a.code }), el('td', { text: a.it.d }), el('td', { text: a.fam }),
+    el('td', { class: 'droite', text: fmtQ(a.it.cd) }), el('td', { class: 'droite' }, el('strong', { text: fmtQ(a.it.b) })), el('td', { text: fmtDate(a.it.ct) }))));
+  $('videSig').hidden = sig.length > 0;
+  const j = (E.meta && E.meta.journal) || [];
+  mettre($('tabJournal').tBodies[0], j.map(x => el('tr', {}, el('td', { text: fmtDate(x.t) }), el('td', { text: x.fichier }), el('td', { class: 'droite', text: fmtQ(x.nb) }),
+    el('td', { class: 'droite' }, x.modifs ? el('span', { class: 'pastille alerte', text: fmtQ(x.modifs) }) : '0'), el('td', { class: 'droite', text: fmtQ(x.figes || 0) }), el('td', { class: 'droite', text: fmtQ(x.nouveaux) }), el('td', { class: 'droite', text: fmtQ(x.absents) }), el('td', { class: 'droite', text: fmtQ(x.pmp) }))));
+  $('videJournal').hidden = j.length > 0;
+}
+function demander(titre, corps, libelleOui) {
+  return new Promise(res => {
+    const d = $('dlg'); $('dlgTitre').textContent = titre; mettre($('dlgCorps'), corps); $('dlgOui').textContent = libelleOui; $('dlgOui').hidden = !libelleOui;
+    const fin = v => { d.close(); $('dlgOui').onclick = $('dlgNon').onclick = d.oncancel = null; res(v); };
+    $('dlgOui').onclick = () => fin(true); $('dlgNon').onclick = () => fin(false); d.oncancel = () => fin(false);
+    $('dlgNon').textContent = libelleOui ? 'Annuler' : 'Fermer';
+    d.showModal();
+  });
+}
+async function importer(fichier) {
+  if (!fichier || E.importEnCours) return;
+  if (!E.ex) { dire('Créez d\'abord un exercice avec « Nouvel exercice ».'); return; }
+  if (!(E.pret.stock && E.pret.meta && E.pret.saisies)) { dire('Les données enregistrées ne sont pas encore chargées. Vérifiez la connexion et réessayez dans quelques secondes.'); return; }
+  E.importEnCours = true;
+  try {
+    const wb = XLSX.read(await fichier.arrayBuffer(), { type: 'array' });
+    const lu = lireLignes(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null }));
+    if (lu.erreur) { await demander('Fichier non reconnu', [el('p', { text: lu.erreur })], ''); return; }
+    if (lu.type === 'famille') await importerFamilles(fichier.name, lu); else await importerStock(fichier.name, lu);
+  } catch (e) { dire('L\'import a échoué. Vérifiez le fichier et la connexion, puis recommencez.'); }
+  finally { E.importEnCours = false; $('fichier').value = ''; }
+}
+async function importerStock(nom, lu) {
+  const exo = E.ex, t = Date.now(), r = comparer(E.stock, lu.lignes, t, E.saisies);
+  const pl = (n, mot) => fmtQ(n) + ' ' + mot + (n > 1 ? 's' : '');
+  const puces = [fmtQ(lu.lignes.length) + ' articles lus dans « ' + nom + ' » pour l\'exercice ' + nomExercice()];
+  if (Object.keys(E.stock).length) puces.push(pl(r.modifs.length, 'quantité') + ' modifiée' + (r.modifs.length > 1 ? 's' : '') + ' sur des articles non comptés (signalées)',
+    pl(r.figes, 'article') + ' déjà compté' + (r.figes > 1 ? 's' : '') + ' dont le stock a changé : écart conservé, rien n\'est touché',
+    fmtQ(r.nouveaux.length) + (r.nouveaux.length > 1 ? ' nouveaux articles' : ' nouvel article'), pl(r.absents.length, 'article') + ' absent' + (r.absents.length > 1 ? 's' : '') + ' de ce fichier (conservés et signalés)');
+  if (lu.doublons) puces.push(lu.doublons + ' codes en double : la dernière ligne est retenue');
+  if (lu.sansQte) puces.push(lu.sansQte + ' lignes sans quantité BCS : comptées à 0');
+  const apercu = r.modifs.slice(0, 8).map(m => el('li', { class: 'mono', text: m.code + ' : ' + fmtQ(m.de) + ' → ' + fmtQ(m.a) }));
+  const ok = await demander('Importer le stock logiciel', [el('ul', {}, puces.map(p => el('li', { text: p }))), r.modifs.length ? el('p', { class: 'doux', text: 'Quantités modifiées :' }) : null, r.modifs.length ? el('ul', {}, apercu, r.modifs.length > 8 ? el('li', { text: '… et ' + (r.modifs.length - 8) + ' autres' }) : null) : null], 'Confirmer l\'import');
+  if (!ok || exo !== E.ex) return;
+  await E.magasin.ecrireStock(exo, r.neuf);
+  const journal = [{ t, fichier: nom, nb: lu.lignes.length, modifs: r.modifs.length, figes: r.figes, nouveaux: r.nouveaux.length, absents: r.absents.length, pmp: r.pmp }, ...((E.meta && E.meta.journal) || [])].slice(0, 30);
+  await E.magasin.ecrireMeta(exo, { t, fichier: nom, nb: lu.lignes.length, journal });
+  dire('Stock importé : ' + fmtQ(lu.lignes.length) + ' articles' + (r.modifs.length ? ', ' + r.modifs.length + ' quantité(s) modifiée(s) signalée(s).' : '.'));
+  if (r.modifs.length) { E.filtres = { ...FILTRES_DEPART, etat: 'signal' }; location.hash = 'saisie'; appliquerFiltres(); }
+}
+async function importerFamilles(nom, lu) {
+  const diff = {};
+  for (const l of lu.lignes) { const neuf = [l.fam, l.marque, l.cat, l.unite], base = E.famSurcharge[l.code] || E.catalogue.get(l.code); if (!base || [0, 1, 2, 3].some(i => (base[i] || '') !== neuf[i])) diff[l.code] = neuf; }
+  const nb = Object.keys(diff).length;
+  const ok = await demander('Importer le fichier des familles', [el('ul', {}, el('li', { text: fmtQ(lu.lignes.length) + ' articles lus dans « ' + nom + ' »' }), el('li', { text: fmtQ(nb) + ' articles nouveaux ou dont la famille, la marque ou la catégorie a changé' })),
+    el('p', { class: 'doux', text: 'Seules la famille, la marque, la catégorie et l\'unité sont reprises. Les quantités de ce fichier ne sont pas utilisées.' })], nb ? 'Confirmer l\'import' : '');
+  if (!ok || !nb) return;
+  await E.magasin.ecrireFamille(diff);
+  dire('Familles mises à jour.');
+}
+for (const id of ['btnImport', 'btnImport2']) $(id).addEventListener('click', () => $('fichier').click());
+$('fichier').addEventListener('change', () => importer($('fichier').files[0]));
+const depot = $('depot');
+for (const ev of ['dragenter', 'dragover']) document.addEventListener(ev, e => { e.preventDefault(); depot.classList.add('survol'); });
+for (const ev of ['dragleave', 'drop']) document.addEventListener(ev, e => { e.preventDefault(); depot.classList.remove('survol'); });
+document.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) importer(f); });
+
+/* ---------- Exercices ---------- */
+function majExercices() {
+  const ids = Object.keys(E.liste).sort((a, b) => (E.liste[b].cree || 0) - (E.liste[a].cree || 0));
+  const sel = $('exercice');
+  sel.replaceChildren(...ids.map(id => el('option', { value: id, text: E.liste[id].nom })));
+  sel.hidden = !ids.length;
+  if (!E.ex || !E.liste[E.ex]) {
+    let memo = null; try { memo = localStorage.getItem('inventaire-exercice'); } catch (e) {}
+    const choix = memo && E.liste[memo] ? memo : ids[0];
+    if (choix) ouvrirExercice(choix); else { majTuiles(); afficherListe(); }
+  }
+  sel.value = E.ex || '';
+  document.title = 'Inventaire ' + nomExercice();
+}
+function ouvrirExercice(id) {
+  if (E.fermer) E.fermer();
+  E.ex = id; E.stock = {}; E.saisies = {}; E.meta = null; E.pret = { stock: false, meta: false, saisies: false };
+  E.filtres = { ...FILTRES_DEPART }; E.rFam = '';
+  try { localStorage.setItem('inventaire-exercice', id); } catch (e) {}
+  $('exercice').value = id; document.title = 'Inventaire ' + nomExercice();
+  recalculer(); majSelects(); appliquerFiltres();
+  E.fermer = E.magasin.ouvrir(id, {
+    stock: v => { E.stock = v; E.pret.stock = true; toutMettreAJour(false); },
+    saisies: v => { E.saisies = v; E.pret.saisies = true; toutMettreAJour(false); },
+    meta: v => { E.meta = v; E.pret.meta = true; toutMettreAJour(false); }
+  });
+}
+$('exercice').addEventListener('change', () => ouvrirExercice($('exercice').value));
+$('btnExercice').addEventListener('click', async () => {
+  if (!E.listePrete) { dire('Les données ne sont pas encore chargées. Vérifiez la connexion.'); return; }
+  const champ = el('input', { class: 'champ', id: 'nomExercice', type: 'text', maxlength: '30', value: String(new Date().getFullYear() + (Object.keys(E.liste).length ? 1 : 0)), 'aria-label': 'Nom de l\'exercice' });
+  const ok = await demander('Nouvel exercice', [el('p', { text: 'Nom de l\'exercice, par exemple 2027. Il démarre vide : importez ensuite le fichier du stock logiciel. Les exercices précédents restent consultables.' }), champ], 'Créer l\'exercice');
+  const nom = champ.value.trim();
+  if (!ok || !nom) return;
+  const id = norm(nom).replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'EX' + Date.now();
+  if (E.liste[id]) { dire('Un exercice « ' + E.liste[id].nom + ' » existe déjà.'); ouvrirExercice(id); return; }
+  try { await E.magasin.creerExercice(id, { nom, cree: Date.now() }); E.liste[id] = E.liste[id] || { nom, cree: Date.now() }; ouvrirExercice(id); majExercices(); location.hash = 'imports'; }
+  catch (e) { dire('L\'exercice n\'a pas pu être créé. Vérifiez la connexion.'); }
+});
+
+/* ---------- Vues ---------- */
+function afficherVue() {
+  const vue = ['saisie', 'rapport', 'imports'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'saisie';
+  for (const v of ['saisie', 'rapport', 'imports']) $('vue-' + v).hidden = v !== vue;
+  document.querySelectorAll('.onglets a').forEach(a => { if (a.dataset.vue === vue) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (vue === 'rapport') afficherRapport();
+  if (vue === 'imports') afficherImports();
+  if (vue === 'saisie') afficherListe();
+}
+addEventListener('hashchange', afficherVue);
+
+/* ---------- Démarrage ---------- */
+function demarrer() {
+  appliquerFiltres(); afficherVue();
+  fetch('catalogue.json').then(r => r.json()).then(lignes => { for (const l of lignes) E.catalogue.set(l[0], l.slice(1)); toutMettreAJour(true); }).catch(() => dire('Le catalogue des familles n\'a pas pu être chargé : rechargez la page.'));
+  const url = (window.CONFIG_INVENTAIRE && window.CONFIG_INVENTAIRE.databaseURL || '').trim();
+  let magasin = null;
+  if (url && window.firebase) { try { magasin = magasinFirebase(url); } catch (e) { magasin = null; } }
+  if (!magasin) {
+    magasin = magasinLocal();
+    bandeau(url ? 'La base en ligne est inaccessible : les saisies restent sur cet appareil. Vérifiez la connexion puis rechargez la page.' : 'Base en ligne non configurée : les saisies restent sur cet appareil et ne sont pas partagées entre les téléphones. Renseignez l\'adresse Firebase dans le fichier config.js.');
+  }
+  E.magasin = magasin;
+  let dejaEnLigne = false;
+  const attente = magasin.distant ? setTimeout(() => { if (!E.listePrete) bandeau('La base en ligne ne répond pas encore. Vérifiez la connexion internet.'); }, 10000) : null;
+  magasin.connexion(enLigne => {
+    $('infoSync').textContent = enLigne ? 'En ligne · enregistrement automatique' : 'Hors ligne';
+    if (enLigne) { dejaEnLigne = true; bandeau(''); } else if (dejaEnLigne) bandeau('Connexion perdue. Vous pouvez continuer : les saisies seront envoyées au retour de la connexion, tant que cette page reste ouverte.');
+  });
+  magasin.liste(v => { E.liste = v; E.listePrete = true; clearTimeout(attente); majExercices(); });
+  magasin.famille(v => { E.famSurcharge = v; toutMettreAJour(true); });
+}
+demarrer();
+</script>
+</body>
+</html>
