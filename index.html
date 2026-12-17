@@ -79,7 +79,7 @@ button{cursor:pointer}
 .barre{height:5px;border-radius:3px;background:var(--trait);overflow:hidden;margin-top:4px}
 .barre i{display:block;height:100%;background:var(--ok);width:0}
 .tuile.alerte .val{color:var(--alerte)}
-@media (max-width:720px){.tuiles{grid-template-columns:repeat(3,1fr);gap:6px}.tuile{padding:6px 8px}.tuile .lib{font-size:10px;letter-spacing:0}.tuile .val{font-size:19px}.tuile .sous,.tuile .barre{display:none}}
+@media (max-width:1000px){.tuiles{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.tuile{flex:0 0 auto;min-width:104px;padding:6px 10px}.tuile .lib{font-size:10px;letter-spacing:0;white-space:nowrap}.tuile .val{font-size:20px;white-space:nowrap}.tuile .sous,.tuile .barre{display:none}}
 .tuile.danger .val{color:var(--danger)}
 </style>
 <section class="tuiles" id="tuiles" aria-label="Synthèse">
@@ -94,7 +94,16 @@ button{cursor:pointer}
 .filtres{display:grid;grid-template-columns:2fr repeat(4,1fr) auto;gap:8px;align-items:end}
 .filtres label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--doux);min-width:0}
 .filtres input,.filtres select{border:1px solid var(--trait);background:var(--carte);border-radius:6px;padding:7px 9px;width:100%;min-width:0}
-@media (max-width:900px){.filtres{grid-template-columns:1fr 1fr}.filtres label:first-child{grid-column:1/-1}}
+.btn-filtres{display:none}
+@media (max-width:1000px){
+  .filtres{grid-template-columns:1fr 1fr;position:sticky;top:0;z-index:3;background:var(--fond);padding:8px 0;margin:-8px 0}
+  .filtres label:first-child{grid-column:1/-1;font-size:13px}
+  .filtres input,.filtres select{font-size:17px;padding:12px 12px;min-height:50px}
+  #fTexte{font-size:19px;min-height:56px;border-width:2px;border-color:var(--accent)}
+  .btn-filtres{display:block;min-height:46px;font-size:16px}
+  #btnEffacer{min-height:46px;font-size:16px}
+  .filtres.replie label:not(:first-child){display:none}
+}
 .compteur{font-size:13px;color:var(--doux)}
 .cadre{background:var(--carte);border:1px solid var(--trait);border-radius:8px;overflow-x:auto}
 table{border-collapse:collapse;width:100%}
@@ -111,21 +120,38 @@ tr.signal td:first-child{box-shadow:inset 3px 0 0 var(--alerte)}
 tr.non .qte{border-color:var(--accent)}
 .plus{display:flex;justify-content:center;padding:10px}
 .vide{padding:28px 16px;text-align:center;color:var(--doux)}
-@media (max-width:720px){
+@media (max-width:1000px){
+  #vue-saisie .cadre{background:none;border:0;overflow:visible}
+  #liste,#liste tbody{display:block}
   #liste thead{display:none}
-  #liste tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px;border-bottom:1px solid var(--trait)}
-  #liste td{padding:0;border:0}
-  #liste td.c-des{grid-column:1/-1;order:-1}
-  #liste td.c-fam,#liste td.c-pmp{font-size:12px;color:var(--doux)}
+  #liste tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+  #liste tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px;background:var(--carte);border:1px solid var(--trait);border-radius:10px;align-content:start}
+  #liste tr.signal{border-left:5px solid var(--alerte)}
+  #liste tr.compte{border-left:5px solid var(--ok)}
+  #liste tr.signal td:first-child{box-shadow:none}
+  #liste td{padding:0;border:0;min-width:0}
+  #liste td.c-des{grid-column:1/-1;order:-1;font-size:17px;line-height:1.3}
+  #liste td.c-code,#liste td.c-ref{font-size:14px;overflow-wrap:anywhere}
+  #liste td.c-ref,#liste td.c-pmp,#liste td.c-val{text-align:right}
+  #liste td.c-fam,#liste td.c-pmp{font-size:13px;color:var(--doux)}
   #liste td[data-lib]::before{content:attr(data-lib) " ";font-size:11px;color:var(--doux);text-transform:uppercase}
-  #liste td.droite{text-align:left}
-  #liste td.c-phys{grid-column:1/-1}
-  .qte{width:100%;font-size:16px;padding:9px}
-  .ajout{min-width:46px;padding:9px 0;font-size:16px}
+  #liste td.c-stock{text-align:left;font-size:26px;font-weight:600;font-family:var(--titre);align-self:center;order:1}
+  #liste td.c-stock::before{display:block;font-family:var(--corps);font-weight:400}
+  #liste td.c-stock .pastille,#liste td.c-stock .sousligne{font-family:var(--corps);font-weight:500}
+  #liste td.c-phys{order:2;align-self:center}
+  #liste td.c-ecart{order:3;text-align:left;font-size:15px}
+  #liste td.c-val{order:4;font-size:15px;align-self:center}
+  #liste .pastille{font-size:14px;padding:3px 10px}
+  .phys{justify-content:stretch}
+  .qte{flex:1;width:auto;min-width:0;font-size:22px;padding:10px;min-height:54px;border-width:2px}
+  .ajout{min-width:54px;min-height:54px;font-size:24px;padding:0}
+  .entete .actions #btnImport{display:none}
+  .onglets a{flex:1;text-align:center;padding:12px 6px;font-size:16px}
+  .plus .btn{width:100%;min-height:50px;font-size:16px}
 }
 </style>
 <section id="vue-saisie">
-  <div class="filtres">
+  <div class="filtres replie" id="filtres">
     <label>Recherche (code, référence, désignation, marque)
       <input type="search" id="fTexte" placeholder="ex. filtre huile, P012312, 044605A284" autocomplete="off">
     </label>
@@ -139,10 +165,12 @@ tr.non .qte{border-color:var(--accent)}
         <option value="ecart">Avec écart</option>
         <option value="signal">Stock modifié (non comptés)</option>
         <option value="juste">Sans écart (masqués)</option>
+        <option value="nul">Stock nul, non comptés</option>
         <option value="comptes">Tous les comptés</option>
         <option value="">Tous les articles</option>
       </select>
     </label>
+    <button class="btn btn-filtres" type="button" id="btnFiltres" aria-expanded="false">Plus de filtres</button>
     <button class="btn" type="button" id="btnEffacer">Effacer les filtres</button>
   </div>
   <p class="compteur" id="compteur"></p>
@@ -431,7 +459,7 @@ const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: 'atraite
 const E = {
   magasin: null, liste: {}, listePrete: false, ex: null, fermer: null,
   meta: null, famSurcharge: {}, catalogue: new Map(),
-  stock: {}, saisies: {}, articles: [], vue: [], limite: 150,
+  stock: {}, saisies: {}, articles: [], perimetre: [], fiches: new Map(), vue: [], limite: 150,
   pret: { stock: false, meta: false, saisies: false },
   filtres: { ...FILTRES_DEPART }, rFam: '', importEnCours: false
 };
@@ -462,14 +490,21 @@ function infosFamille(code) {
 }
 function recalculer() {
   E.articles = Object.keys(E.stock).map(code => {
-    const it = E.stock[code], f = infosFamille(code);
-    return { code, it, ...f, e: etat(it, E.saisies[code]), cle: norm([code, it.r, it.d, f.marque, f.cat, f.fam].join(' ')) };
+    const it = E.stock[code];
+    let f = E.fiches.get(code);
+    if (!f) { f = infosFamille(code); f.cle = norm([code, it.r, it.d, f.marque, f.cat, f.fam].join(' ')); E.fiches.set(code, f); }
+    const e = etat(it, E.saisies[code]);
+    /* Stock logiciel nul et rien de compté : l'article n'est pas à inventorier, sauf si on le trouve et qu'on saisit une quantité. */
+    return { code, it, fam: f.fam, marque: f.marque, cat: f.cat, unite: f.unite, cle: f.cle, e, nul: !e.compte && !e.signal && it.b === 0 };
   }).sort((a, b) => a.it.o - b.it.o);
+  E.perimetre = E.articles.filter(a => !a.nul);
 }
 function passe(a, f) {
   if (f.fam && !norm(a.fam).includes(norm(f.fam))) return false;
   if (f.marque && !norm(a.marque).includes(norm(f.marque))) return false;
   if (f.cat && !norm(a.cat).includes(norm(f.cat))) return false;
+  if (a.nul) { if (f.etat !== 'nul' && !(f.texte && (f.etat === 'atraiter' || f.etat === ''))) return false; }
+  else if (f.etat === 'nul') return false;
   if (f.etat === 'atraiter' && a.e.compte && a.e.ecart === 0) return false;
   if (f.etat === 'non' && a.e.compte) return false;
   if (f.etat === 'comptes' && !a.e.compte) return false;
@@ -482,10 +517,10 @@ function passe(a, f) {
 
 /* ---------- Synthèse et filtres ---------- */
 function majTuiles() {
-  const A = E.articles, comptes = A.filter(a => a.e.compte), ecarts = comptes.filter(a => a.e.ecart !== 0);
+  const A = E.perimetre, nuls = E.articles.length - A.length, comptes = A.filter(a => a.e.compte), ecarts = comptes.filter(a => a.e.ecart !== 0);
   const net = ecarts.reduce((s, a) => s + a.e.val, 0);
   $('tTotal').textContent = fmtQ(A.length);
-  $('tFam').textContent = new Set(A.map(a => a.fam)).size + ' familles';
+  $('tFam').textContent = new Set(A.map(a => a.fam)).size + ' familles' + (nuls ? ' · ' + fmtQ(nuls) + ' autres à stock nul' : '');
   $('tComptes').textContent = fmtQ(comptes.length) + ' / ' + fmtQ(A.length);
   $('tBarre').style.width = (A.length ? 100 * comptes.length / A.length : 0) + '%';
   $('tJustes').textContent = 'dont ' + fmtQ(comptes.length - ecarts.length) + ' sans écart, masqués';
@@ -496,7 +531,7 @@ function majTuiles() {
   document.querySelectorAll('.tuile').forEach(t => t.setAttribute('aria-pressed', String(t.dataset.etat === E.filtres.etat)));
   const m = E.meta;
   $('infoImport').textContent = !E.ex ? (E.listePrete ? 'Créez un exercice pour commencer.' : 'Chargement des données…')
-    : !A.length ? (E.pret.stock ? 'Aucun stock importé pour cet exercice.' : 'Chargement des données…')
+    : !E.articles.length ? (E.pret.stock ? 'Aucun stock importé pour cet exercice.' : 'Chargement des données…')
     : 'Stock logiciel du ' + fmtDate(m && m.t) + (m && m.fichier ? ' · ' + m.fichier : '');
 }
 function remplirSelect(sel, valeurs, tous, courant) {
@@ -510,21 +545,21 @@ function remplirListe(liste, valeurs) {
   liste.replaceChildren(...valeurs.map(([v, n]) => el('option', { value: v, label: n + ' article' + (n > 1 ? 's' : '') })));
 }
 function majSelects() {
-  const compter = c => { const m = new Map(); for (const a of E.articles) if (a[c]) m.set(a[c], (m.get(a[c]) || 0) + 1); return [...m.entries()].sort((x, y) => x[0].localeCompare(y[0], 'fr')); };
+  const compter = c => { const m = new Map(); for (const a of E.perimetre) if (a[c]) m.set(a[c], (m.get(a[c]) || 0) + 1); return [...m.entries()].sort((x, y) => x[0].localeCompare(y[0], 'fr')); };
   const fams = compter('fam');
   remplirListe($('lFam'), fams); remplirListe($('lMarque'), compter('marque')); remplirListe($('lCat'), compter('cat'));
   remplirSelect($('rFam'), fams, 'Toutes les familles', E.rFam);
 }
 
 /* ---------- Tableau de saisie ---------- */
-function pastilleEcart(e) {
-  if (!e.compte) return el('span', { class: 'pastille neutre', text: 'à compter' });
+function pastilleEcart(e, nul) {
+  if (!e.compte) return el('span', { class: 'pastille neutre', text: nul ? 'stock nul' : 'à compter' });
   if (e.ecart === 0) return el('span', { class: 'pastille ok', text: '0' });
   return el('span', { class: 'pastille ' + (e.ecart < 0 ? 'danger' : 'alerte'), text: fmtSigne(e.ecart) });
 }
 function remplirLigne(tr, a, garderSaisie) {
   const { it, e } = a, s = E.saisies[a.code], c = tr._c;
-  tr.className = (e.signal ? 'signal ' : '') + (e.compte ? '' : 'non');
+  tr.className = (e.signal ? 'signal ' : '') + (e.compte ? 'compte' : a.nul ? 'nul' : 'non');
   mettre(c.stock, fmtQ(e.base), a.unite && a.unite !== 'Unité' ? el('span', { class: 'sousligne', text: ' ' + a.unite }) : null,
     e.signal ? el('div', {}, el('span', { class: 'pastille alerte', title: 'Quantité modifiée à l\'import du ' + fmtDate(it.ct), text: fmtQ(it.cd) + ' → ' + fmtQ(it.b) })) : null,
     e.compte && it.b !== e.base ? el('div', { class: 'sousligne', text: 'logiciel aujourd\'hui : ' + fmtQ(it.b) }) : null);
@@ -534,7 +569,7 @@ function remplirLigne(tr, a, garderSaisie) {
   if (!(garderSaisie && document.activeElement === c.saisie)) c.saisie.value = e.compte ? String(e.phys) : '';
   c.plus.hidden = !e.compte;
   c.saisie.title = e.compte && s ? 'Compté le ' + fmtDate(s.t) : '';
-  mettre(c.ecart, pastilleEcart(e));
+  mettre(c.ecart, pastilleEcart(e, a.nul));
   c.val.textContent = e.compte && e.ecart !== 0 ? (e.val > 0 ? '+' : '') + fmtDA(e.val) : '';
   c.val.className = 'droite c-val ' + (e.val < 0 ? 'neg' : e.val > 0 ? 'pos' : '');
 }
@@ -559,7 +594,7 @@ function afficherListe() {
   E.vue = E.articles.filter(a => passe(a, E.filtres));
   const visibles = E.vue.slice(0, E.limite);
   $('lignes').replaceChildren(...visibles.map(creerLigne));
-  $('compteur').textContent = E.articles.length ? fmtQ(E.vue.length) + ' article' + (E.vue.length > 1 ? 's' : '') + ' sur ' + fmtQ(E.articles.length) + (E.vue.length > visibles.length ? ' · ' + visibles.length + ' affichés' : '') : '';
+  $('compteur').textContent = E.articles.length ? fmtQ(E.vue.length) + ' article' + (E.vue.length > 1 ? 's' : '') + ' sur ' + fmtQ(E.perimetre.length) + ' à inventorier' + (E.vue.length > visibles.length ? ' · ' + visibles.length + ' affichés' : '') : '';
   $('zonePlus').hidden = E.vue.length <= visibles.length;
   const vide = $('videSaisie');
   vide.hidden = E.vue.length > 0;
@@ -622,12 +657,13 @@ $('fTexte').addEventListener('input', () => { clearTimeout(minuterieTexte); minu
 for (const [id, c] of [['fFam', 'fam'], ['fMarque', 'marque'], ['fCat', 'cat']]) $(id).addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres[c] = $(id).value.trim(); E.limite = 150; majTuiles(); afficherListe(); }, 180); });
 $('fEtat').addEventListener('change', () => { E.filtres.etat = $('fEtat').value; appliquerFiltres(); });
 $('btnEffacer').addEventListener('click', () => { E.filtres = { ...FILTRES_DEPART }; appliquerFiltres(); });
+$('btnFiltres').addEventListener('click', () => { const replie = $('filtres').classList.toggle('replie'); $('btnFiltres').setAttribute('aria-expanded', String(!replie)); $('btnFiltres').textContent = replie ? 'Plus de filtres' : 'Moins de filtres'; });
 $('btnPlus').addEventListener('click', () => { E.limite += 150; afficherListe(); });
 $('tuiles').addEventListener('click', ev => { const t = ev.target.closest('.tuile'); if (!t) return; E.filtres = { ...FILTRES_DEPART, etat: t.dataset.etat }; if (location.hash !== '#saisie') location.hash = 'saisie'; appliquerFiltres(); });
 
 /* ---------- Rapport : uniquement les articles non comptés et les écarts ---------- */
 function donneesRapport() {
-  const A = E.articles.filter(a => !E.rFam || a.fam === E.rFam);
+  const A = E.perimetre.filter(a => !E.rFam || a.fam === E.rFam);
   const non = A.filter(a => !a.e.compte);
   const ecarts = A.filter(a => a.e.compte && a.e.ecart !== 0).sort((x, y) => Math.abs(y.e.val) - Math.abs(x.e.val));
   return { A, non, ecarts, familles: parFamille(A) };
@@ -728,12 +764,12 @@ async function importer(fichier) {
 async function importerStock(nom, lu) {
   const exo = E.ex, t = Date.now(), r = comparer(E.stock, lu.lignes, t, E.saisies);
   const pl = (n, mot) => fmtQ(n) + ' ' + mot + (n > 1 ? 's' : '');
-  const puces = [fmtQ(lu.lignes.length) + ' articles lus dans « ' + nom + ' » pour l\'exercice ' + nomExercice()];
+  const avecStock = lu.lignes.filter(l => l.bcs !== 0).length;
+  const puces = [fmtQ(lu.lignes.length) + ' articles lus dans « ' + nom + ' » pour l\'exercice ' + nomExercice(), fmtQ(avecStock) + ' avec une quantité à inventorier, ' + fmtQ(lu.lignes.length - avecStock) + ' à stock nul (visibles seulement par la recherche)'];
   if (Object.keys(E.stock).length) puces.push(pl(r.modifs.length, 'quantité') + ' modifiée' + (r.modifs.length > 1 ? 's' : '') + ' sur des articles non comptés (signalées)',
     pl(r.figes, 'article') + ' déjà compté' + (r.figes > 1 ? 's' : '') + ' dont le stock a changé : écart conservé, rien n\'est touché',
     fmtQ(r.nouveaux.length) + (r.nouveaux.length > 1 ? ' nouveaux articles' : ' nouvel article'), pl(r.absents.length, 'article') + ' absent' + (r.absents.length > 1 ? 's' : '') + ' de ce fichier (conservés et signalés)');
   if (lu.doublons) puces.push(lu.doublons + ' codes en double : la dernière ligne est retenue');
-  if (lu.sansQte) puces.push(lu.sansQte + ' lignes sans quantité BCS : comptées à 0');
   const apercu = r.modifs.slice(0, 8).map(m => el('li', { class: 'mono', text: m.code + ' : ' + fmtQ(m.de) + ' → ' + fmtQ(m.a) }));
   const ok = await demander('Importer le stock logiciel', [el('ul', {}, puces.map(p => el('li', { text: p }))), r.modifs.length ? el('p', { class: 'doux', text: 'Quantités modifiées :' }) : null, r.modifs.length ? el('ul', {}, apercu, r.modifs.length > 8 ? el('li', { text: '… et ' + (r.modifs.length - 8) + ' autres' }) : null) : null], 'Confirmer l\'import');
   if (!ok || exo !== E.ex) return;
@@ -778,13 +814,13 @@ function majExercices() {
 }
 function ouvrirExercice(id) {
   if (E.fermer) E.fermer();
-  E.ex = id; E.stock = {}; E.saisies = {}; E.meta = null; E.pret = { stock: false, meta: false, saisies: false };
+  E.ex = id; E.fiches.clear(); E.stock = {}; E.saisies = {}; E.meta = null; E.pret = { stock: false, meta: false, saisies: false };
   E.filtres = { ...FILTRES_DEPART }; E.rFam = '';
   try { localStorage.setItem('inventaire-exercice', id); } catch (e) {}
   $('exercice').value = id; document.title = 'Inventaire ' + nomExercice();
   recalculer(); majSelects(); appliquerFiltres();
   E.fermer = E.magasin.ouvrir(id, {
-    stock: v => { E.stock = v; E.pret.stock = true; toutMettreAJour(false); },
+    stock: v => { E.stock = v; E.fiches.clear(); E.pret.stock = true; toutMettreAJour(false); },
     saisies: v => { E.saisies = v; E.pret.saisies = true; toutMettreAJour(false); },
     meta: v => { E.meta = v; E.pret.meta = true; toutMettreAJour(false); }
   });
@@ -816,7 +852,7 @@ addEventListener('hashchange', afficherVue);
 /* ---------- Démarrage ---------- */
 function demarrer() {
   appliquerFiltres(); afficherVue();
-  fetch('catalogue.json').then(r => r.json()).then(lignes => { for (const l of lignes) E.catalogue.set(l[0], l.slice(1)); toutMettreAJour(true); }).catch(() => dire('Le catalogue des familles n\'a pas pu être chargé : rechargez la page.'));
+  fetch('catalogue.json').then(r => r.json()).then(lignes => { for (const l of lignes) E.catalogue.set(l[0], l.slice(1)); E.fiches.clear(); toutMettreAJour(true); }).catch(() => dire('Le catalogue des familles n\'a pas pu être chargé : rechargez la page.'));
   const url = (window.CONFIG_INVENTAIRE && window.CONFIG_INVENTAIRE.databaseURL || '').trim();
   let magasin = null;
   if (url && window.firebase) { try { magasin = magasinFirebase(url); } catch (e) { magasin = null; } }
@@ -832,7 +868,7 @@ function demarrer() {
     if (enLigne) { dejaEnLigne = true; bandeau(''); } else if (dejaEnLigne) bandeau('Connexion perdue. Vous pouvez continuer : les saisies seront envoyées au retour de la connexion, tant que cette page reste ouverte.');
   });
   magasin.liste(v => { E.liste = v; E.listePrete = true; clearTimeout(attente); majExercices(); });
-  magasin.famille(v => { E.famSurcharge = v; toutMettreAJour(true); });
+  magasin.famille(v => { E.famSurcharge = v; E.fiches.clear(); toutMettreAJour(true); });
 }
 demarrer();
 </script>
