@@ -43,6 +43,10 @@ button{cursor:pointer}
 .titre select{font-family:var(--titre);font-size:24px;font-weight:600;border:1px solid var(--trait);background:var(--carte);border-radius:6px;padding:2px 6px}
 .champ{border:1px solid var(--trait);background:var(--fond);border-radius:6px;padding:8px 10px;width:100%;font-size:16px}
 .entete .infos{font-size:13px;color:var(--doux)}
+.etat-ligne{font-weight:700;font-size:15px}
+.etat-ligne.oui{color:var(--ok)}
+.etat-ligne.non{color:var(--danger)}
+.etat-ligne::before{content:"● "}
 .entete .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bandeau{border-radius:6px;padding:8px 12px;font-size:14px;background:var(--alerte-fond);color:var(--alerte)}
 .onglets{display:flex;gap:4px;border-bottom:1px solid var(--trait)}
@@ -865,6 +869,7 @@ function demarrer() {
   const attente = magasin.distant ? setTimeout(() => { if (!E.listePrete) bandeau('La base en ligne ne répond pas encore. Vérifiez la connexion internet.'); }, 10000) : null;
   magasin.connexion(enLigne => {
     $('infoSync').textContent = enLigne ? 'En ligne · enregistrement automatique' : 'Hors ligne';
+    $('infoSync').className = 'infos etat-ligne ' + (enLigne ? 'oui' : 'non');
     if (enLigne) { dejaEnLigne = true; bandeau(''); } else if (dejaEnLigne) bandeau('Connexion perdue. Vous pouvez continuer : les saisies seront envoyées au retour de la connexion, tant que cette page reste ouverte.');
   });
   magasin.liste(v => { E.liste = v; E.listePrete = true; clearTimeout(attente); majExercices(); });
