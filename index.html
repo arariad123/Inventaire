@@ -384,7 +384,16 @@ function magasinFirebase(url) {
       return () => arrets.forEach(a => a());
     },
     creerExercice: (id, info) => racine.child('liste').child(id).set(info),
-    ecrireStock: (id, stock) => ex(id).child('stock').set(coder(stock)),
+    /* Envoi par paquets de 200 articles : plus sûr sur une connexion lente qu'un seul gros envoi. */
+    async ecrireStock(id, stock, avance) {
+      const codes = Object.keys(stock);
+      for (let i = 0; i < codes.length; i += 200) {
+        const paquet = {};
+        for (const c of codes.slice(i, i + 200)) paquet[cle(c)] = stock[c];
+        await ex(id).child('stock').update(paquet);
+        if (avance) avance(Math.min(i + 200, codes.length), codes.length);
+      }
+    },
     ecrireMeta: (id, meta) => ex(id).child('meta').set(meta),
     ecrireSaisie: (id, code, v) => v ? ex(id).child('saisies').child(cle(code)).set(v) : ex(id).child('saisies').child(cle(code)).remove(),
     ecrireFamille: diff => racine.child('famille').update(coder(diff))
@@ -409,7 +418,7 @@ function magasinLocal() {
       return () => arrets.forEach(a => a());
     },
     async creerExercice(id, info) { d.liste[id] = info; garder('liste'); },
-    async ecrireStock(id, stock) { ex(id).stock = copie(stock); garder('stock/' + id); },
+    async ecrireStock(id, stock, avance) { ex(id).stock = copie(stock); garder('stock/' + id); if (avance) avance(1, 1); },
     async ecrireMeta(id, meta) { ex(id).meta = copie(meta); garder('meta/' + id); },
     async ecrireSaisie(id, code, v) { if (v) ex(id).saisies[code] = v; else delete ex(id).saisies[code]; garder('saisies/' + id); },
     async ecrireFamille(diff) { Object.assign(d.famille, diff); garder('famille'); }
@@ -439,6 +448,10 @@ function el(balise, attrs, ...enfants) {
 function mettre(noeud, ...enfants) { noeud.replaceChildren(...enfants.flat(Infinity).filter(c => c != null && c !== false)); }
 let minuterieMsg;
 function dire(texte) { const m = $('message'); m.textContent = texte; m.hidden = false; clearTimeout(minuterieMsg); minuterieMsg = setTimeout(() => { m.hidden = true; }, 5000); }
+function signaler(titre, texte, erreur) {
+  const detail = erreur ? String((erreur.code ? erreur.code + ' : ' : '') + (erreur.message || erreur)) : '';
+  return demander(titre, [el('p', { text: texte }), detail ? el('p', { class: 'doux mono', text: 'Détail technique : ' + detail }) : null], '');
+}
 function bandeau(texte) { const b = $('bandeau'); b.textContent = texte || ''; b.hidden = !texte; }
 const nomExercice = () => (E.ex && E.liste[E.ex] && E.liste[E.ex].nom) || '';
 
@@ -698,15 +711,16 @@ function demander(titre, corps, libelleOui) {
 }
 async function importer(fichier) {
   if (!fichier || E.importEnCours) return;
-  if (!E.ex) { dire('Créez d\'abord un exercice avec « Nouvel exercice ».'); return; }
-  if (!(E.pret.stock && E.pret.meta && E.pret.saisies)) { dire('Les données enregistrées ne sont pas encore chargées. Vérifiez la connexion et réessayez dans quelques secondes.'); return; }
+  if (!E.ex) { signaler('Import impossible', 'Créez d\'abord un exercice avec « Nouvel exercice ».'); return; }
+  if (!(E.pret.stock && E.pret.meta && E.pret.saisies)) { signaler('Import impossible pour le moment', 'Les données enregistrées ne sont pas encore chargées (stock : ' + E.pret.stock + ', saisies : ' + E.pret.saisies + ', historique : ' + E.pret.meta + '). Vérifiez la connexion et réessayez dans quelques secondes.'); return; }
   E.importEnCours = true;
   try {
+    if (!window.XLSX) { await signaler('Import impossible', 'Le lecteur de fichiers Excel n\'a pas pu être chargé. Vérifiez la connexion internet puis rechargez la page.'); return; }
     const wb = XLSX.read(await fichier.arrayBuffer(), { type: 'array' });
     const lu = lireLignes(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null }));
     if (lu.erreur) { await demander('Fichier non reconnu', [el('p', { text: lu.erreur })], ''); return; }
     if (lu.type === 'famille') await importerFamilles(fichier.name, lu); else await importerStock(fichier.name, lu);
-  } catch (e) { dire('L\'import a échoué. Vérifiez le fichier et la connexion, puis recommencez.'); }
+  } catch (e) { bandeau(''); await signaler('L\'import a échoué', 'Rien n\'est perdu : vérifiez le fichier et la connexion, puis recommencez. Si le message revient, envoyez une capture de cette fenêtre.', e); }
   finally { E.importEnCours = false; $('fichier').value = ''; }
 }
 async function importerStock(nom, lu) {
@@ -721,9 +735,11 @@ async function importerStock(nom, lu) {
   const apercu = r.modifs.slice(0, 8).map(m => el('li', { class: 'mono', text: m.code + ' : ' + fmtQ(m.de) + ' → ' + fmtQ(m.a) }));
   const ok = await demander('Importer le stock logiciel', [el('ul', {}, puces.map(p => el('li', { text: p }))), r.modifs.length ? el('p', { class: 'doux', text: 'Quantités modifiées :' }) : null, r.modifs.length ? el('ul', {}, apercu, r.modifs.length > 8 ? el('li', { text: '… et ' + (r.modifs.length - 8) + ' autres' }) : null) : null], 'Confirmer l\'import');
   if (!ok || exo !== E.ex) return;
-  await E.magasin.ecrireStock(exo, r.neuf);
+  bandeau('Import en cours, ne fermez pas la page…');
+  await E.magasin.ecrireStock(exo, r.neuf, (fait, total) => bandeau('Import en cours : ' + fmtQ(fait) + ' / ' + fmtQ(total) + ' articles envoyés…'));
   const journal = [{ t, fichier: nom, nb: lu.lignes.length, modifs: r.modifs.length, figes: r.figes, nouveaux: r.nouveaux.length, absents: r.absents.length, pmp: r.pmp }, ...((E.meta && E.meta.journal) || [])].slice(0, 30);
   await E.magasin.ecrireMeta(exo, { t, fichier: nom, nb: lu.lignes.length, journal });
+  bandeau('');
   dire('Stock importé : ' + fmtQ(lu.lignes.length) + ' articles' + (r.modifs.length ? ', ' + r.modifs.length + ' quantité(s) modifiée(s) signalée(s).' : '.'));
   if (r.modifs.length) { E.filtres = { ...FILTRES_DEPART, etat: 'signal' }; location.hash = 'saisie'; appliquerFiltres(); }
 }
