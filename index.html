@@ -165,14 +165,14 @@ tr.non .qte{border-color:var(--accent)}
     <label>Catégorie<input id="fCat" list="lCat" placeholder="Toutes" autocomplete="off"><datalist id="lCat"></datalist></label>
     <label>État
       <select id="fEtat">
+        <option value="">Tous les articles</option>
         <option value="atraiter">À traiter : non comptés et écarts</option>
         <option value="non">Sans quantité physique</option>
         <option value="ecart">Avec écart</option>
         <option value="signal">Stock modifié (non comptés)</option>
-        <option value="juste">Sans écart (masqués)</option>
+        <option value="juste">Sans écart</option>
         <option value="nul">Stock nul, non comptés</option>
         <option value="comptes">Tous les comptés</option>
-        <option value="">Tous les articles</option>
       </select>
     </label>
     <button class="btn btn-filtres" type="button" id="btnFiltres" aria-expanded="false">Plus de filtres</button>
@@ -243,8 +243,12 @@ tfoot td{font-weight:600;border-top:2px solid var(--trait);border-bottom:0}
     <div id="rNon" class="bloc"></div>
   </div>
   <div class="bloc">
-    <h2>Écarts par article <small id="rEcNb"></small></h2>
+    <h2>Écarts négatifs (manquants) <small id="rEcNb"></small></h2>
     <div id="rEc" class="bloc"></div>
+  </div>
+  <div class="bloc">
+    <h2>Écarts positifs (excédents) <small id="rEcPosNb"></small></h2>
+    <div id="rEcPos" class="bloc"></div>
   </div>
 </section>
 
@@ -469,7 +473,7 @@ function magasinLocal() {
 
 /* ---------- État de la page ---------- */
 const $ = id => document.getElementById(id);
-const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: 'atraiter', nuls: false };
+const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: '', nuls: false };
 const E = {
   magasin: null, liste: {}, listePrete: false, ex: null, fermer: null,
   meta: null, famSurcharge: {}, catalogue: new Map(),
@@ -538,7 +542,7 @@ function majTuiles() {
   $('tFam').textContent = new Set(A.map(a => a.fam)).size + ' familles' + (nuls ? ' · ' + fmtQ(nuls) + ' autres à stock nul' : '');
   $('tComptes').textContent = fmtQ(comptes.length) + ' / ' + fmtQ(A.length);
   $('tBarre').style.width = (A.length ? 100 * comptes.length / A.length : 0) + '%';
-  $('tJustes').textContent = 'dont ' + fmtQ(comptes.length - ecarts.length) + ' sans écart, masqués';
+  $('tJustes').textContent = 'dont ' + fmtQ(comptes.length - ecarts.length) + ' sans écart';
   $('tNon').textContent = fmtQ(A.length - comptes.length);
   $('tEcart').textContent = fmtQ(ecarts.length);
   $('tEcartVal').textContent = ecarts.length ? 'écart net ' + (net > 0 ? '+' : '') + fmtDA(net) : 'aucun écart saisi';
@@ -582,7 +586,7 @@ function remplirLigne(tr, a, garderSaisie) {
   c.sous.textContent = [a.marque, a.cat].filter(Boolean).join(' · ');
   mettre(c.marques, it.n ? el('span', { class: 'pastille neutre', text: 'nouveau' }) : null, it.ab ? el('span', { class: 'pastille alerte', text: 'absent du dernier fichier' }) : null);
   if (!(garderSaisie && document.activeElement === c.saisie)) c.saisie.value = e.compte ? String(e.phys) : '';
-  c.plus.hidden = !e.compte;
+  c.plus.hidden = c.moins.hidden = !e.compte;
   const h = e.compte && s && Array.isArray(s.h) ? s.h : [];
   c.trace.textContent = h.length > 1 ? trace(h) + ' = ' + fmtQ(e.phys) : '';
   c.trace.title = h.map(x => fmtDate(x.t) + ' : ' + fmtSigne(x.q)).join('\n');
@@ -601,7 +605,7 @@ function creerLigne(a) {
     el('td', { class: 'c-fam', text: a.fam }),
     c.pmp = el('td', { class: 'droite c-pmp', 'data-lib': 'PMP' }),
     c.stock = el('td', { class: 'droite c-stock', 'data-lib': 'Stock logiciel' }),
-    el('td', { class: 'droite c-phys' }, c.trace = el('div', { class: 'trace' }), el('div', { class: 'phys' }, saisie, c.plus = el('button', { class: 'btn petit ajout', type: 'button', 'data-ajout': a.code, title: 'Ajouter une quantité trouvée en plus', 'aria-label': 'Ajouter à la quantité de ' + a.it.d, text: '+' }))),
+    el('td', { class: 'droite c-phys' }, c.trace = el('div', { class: 'trace' }), el('div', { class: 'phys' }, saisie, c.moins = el('button', { class: 'btn petit ajout', type: 'button', 'data-ajout': a.code, 'data-signe': '-', title: 'Retirer une quantité', 'aria-label': 'Retirer de la quantité de ' + a.it.d, text: '−' }), c.plus = el('button', { class: 'btn petit ajout', type: 'button', 'data-ajout': a.code, 'data-signe': '+', title: 'Ajouter une quantité trouvée en plus', 'aria-label': 'Ajouter à la quantité de ' + a.it.d, text: '+' }))),
     c.ecart = el('td', { class: 'droite c-ecart', 'data-lib': 'Écart' }),
     c.val = el('td', { class: 'droite c-val' }));
   tr._c = c;
@@ -667,7 +671,7 @@ $('lignes').addEventListener('change', ev => {
 });
 $('lignes').addEventListener('click', ev => {
   const b = ev.target.closest('[data-ajout]'); if (!b) return;
-  const i = $('q-' + b.dataset.ajout); i.value = '+'; i.focus(); i.setSelectionRange(1, 1);
+  const i = $('q-' + b.dataset.ajout); i.value = b.dataset.signe || '+'; i.focus(); i.setSelectionRange(1, 1);
 });
 $('lignes').addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.classList.contains('qte')) return;
@@ -697,14 +701,14 @@ function donneesRapport() {
   const A = E.perimetre.filter(a => !E.rFam || a.fam === E.rFam);
   const non = A.filter(a => !a.e.compte);
   const ecarts = A.filter(a => a.e.compte && a.e.ecart !== 0).sort((x, y) => Math.abs(y.e.val) - Math.abs(x.e.val));
-  return { A, non, ecarts, familles: parFamille(A) };
+  return { A, non, ecarts, negatifs: ecarts.filter(a => a.e.ecart < 0), positifs: ecarts.filter(a => a.e.ecart > 0), familles: parFamille(A) };
 }
 function grouper(liste) { const m = new Map(); for (const a of liste) { if (!m.has(a.fam)) m.set(a.fam, []); m.get(a.fam).push(a); } return [...m.entries()].sort((x, y) => y[1].length - x[1].length); }
 const traceDe = a => { const s = E.saisies[a.code]; return a.e.compte && s ? (Array.isArray(s.h) && s.h.length ? trace(s.h) : String(s.q).replace('.', ',')) : ''; };
 const classeVal = v => 'droite ' + (v < 0 ? 'neg' : v > 0 ? 'pos' : '');
 const signeDA = v => v ? (v > 0 ? '+' : '') + fmtDA(v) : '0 DA';
 function afficherRapport() {
-  const { non, ecarts, familles } = donneesRapport();
+  const { non, negatifs, positifs, familles } = donneesRapport();
   const tot = familles.reduce((t, f) => ({ n: t.n + f.n, comptes: t.comptes + f.comptes, non: t.non + f.non, ecarts: t.ecarts + f.ecarts, valeur: t.valeur + f.valeur, manque: t.manque + f.manque, exces: t.exces + f.exces }), { n: 0, comptes: 0, non: 0, ecarts: 0, valeur: 0, manque: 0, exces: 0 });
   const ligneFam = (f, titre) => [el('td', { text: titre }), el('td', { class: 'droite', text: fmtQ(f.n) }), el('td', { class: 'droite', text: fmtQ(f.comptes) }),
     el('td', { class: 'droite' }, f.non ? el('span', { class: 'pastille danger', text: fmtQ(f.non) }) : '0'), el('td', { class: 'droite', text: fmtQ(f.ecarts) }),
@@ -712,7 +716,8 @@ function afficherRapport() {
   mettre($('tabFam').tBodies[0], familles.map(f => el('tr', {}, ligneFam(f, f.fam))));
   mettre($('tabFam').tFoot, familles.length > 1 ? el('tr', {}, ligneFam(tot, 'Total')) : null);
   $('rNonNb').textContent = fmtQ(non.length) + ' article' + (non.length > 1 ? 's' : '');
-  $('rEcNb').textContent = fmtQ(ecarts.length) + ' article' + (ecarts.length > 1 ? 's' : '') + (ecarts.length ? ' · écart net ' + signeDA(tot.manque + tot.exces) : '');
+  $('rEcNb').textContent = fmtQ(negatifs.length) + ' article' + (negatifs.length > 1 ? 's' : '') + (negatifs.length ? ' · ' + signeDA(tot.manque) : '');
+  $('rEcPosNb').textContent = fmtQ(positifs.length) + ' article' + (positifs.length > 1 ? 's' : '') + (positifs.length ? ' · ' + signeDA(tot.exces) : '');
   const MAX = E.impression ? Infinity : 300;
   const bloc = (liste, entetes, cellules, fin, vide) => liste.length ? grouper(liste).map(([fam, arts], i) => el('details', { class: 'groupe', open: E.impression || (i === 0 && arts.length <= 60) },
     el('summary', {}, fam, el('span', { class: 'pastille neutre', text: fmtQ(arts.length) }), el('span', { class: 'fin', text: fin(arts) })),
@@ -722,21 +727,25 @@ function afficherRapport() {
   mettre($('rNon'), bloc(non, [['Code'], ['Référence'], ['Désignation'], ['Marque'], ['Stock logiciel', 1], ['PMP', 1], ['Valeur', 1]],
     a => [el('td', { class: 'mono', text: a.code }), el('td', { class: 'mono', text: a.it.r }), el('td', { text: a.it.d }), el('td', { text: a.marque }), el('td', { class: 'droite', text: fmtQ(a.it.b) }), el('td', { class: 'droite', text: fmtDA(a.it.p) }), el('td', { class: 'droite', text: fmtDA(a.it.b * a.it.p) })],
     arts => 'valeur ' + fmtDA(arts.reduce((s, a) => s + a.it.b * a.it.p, 0)), 'Tous les articles ont une quantité physique.'));
-  mettre($('rEc'), bloc(ecarts, [['Code'], ['Référence'], ['Désignation'], ['Stock au comptage', 1], ['Saisies'], ['Physique', 1], ['Écart', 1], ['PMP', 1], ['Valeur écart', 1], ['Compté le']],
-    a => [el('td', { class: 'mono', text: a.code }), el('td', { class: 'mono', text: a.it.r }), el('td', { text: a.it.d }), el('td', { class: 'droite', text: fmtQ(a.e.base) }), el('td', { class: 'mono', text: traceDe(a) }), el('td', { class: 'droite', text: fmtQ(a.e.phys) }), el('td', { class: classeVal(a.e.ecart), text: fmtSigne(a.e.ecart) }), el('td', { class: 'droite', text: fmtDA(a.e.pmp) }), el('td', { class: classeVal(a.e.val), text: signeDA(a.e.val) }), el('td', { text: fmtDate((E.saisies[a.code] || {}).t) })],
-    arts => 'écart net ' + signeDA(arts.reduce((s, a) => s + a.e.val, 0)), 'Aucun écart sur les articles comptés.'));
+  const entEc = [['Code'], ['Référence'], ['Désignation'], ['Stock au comptage', 1], ['Saisies'], ['Physique', 1], ['Écart', 1], ['PMP', 1], ['Valeur écart', 1], ['Compté le']];
+  const celEc = a => [el('td', { class: 'mono', text: a.code }), el('td', { class: 'mono', text: a.it.r }), el('td', { text: a.it.d }), el('td', { class: 'droite', text: fmtQ(a.e.base) }), el('td', { class: 'mono', text: traceDe(a) }), el('td', { class: 'droite', text: fmtQ(a.e.phys) }), el('td', { class: classeVal(a.e.ecart), text: fmtSigne(a.e.ecart) }), el('td', { class: 'droite', text: fmtDA(a.e.pmp) }), el('td', { class: classeVal(a.e.val), text: signeDA(a.e.val) }), el('td', { text: fmtDate((E.saisies[a.code] || {}).t) })];
+  const finEc = arts => 'total ' + signeDA(arts.reduce((s, a) => s + a.e.val, 0));
+  mettre($('rEc'), bloc(negatifs, entEc, celEc, finEc, 'Aucun écart négatif.'));
+  mettre($('rEcPos'), bloc(positifs, entEc, celEc, finEc, 'Aucun écart positif.'));
 }
 function feuillesRapport() {
-  const { A, non, ecarts, familles } = donneesRapport();
+  const { A, non, ecarts, negatifs, positifs, familles } = donneesRapport();
   const detail = a => [a.fam, a.code, a.it.r, a.it.d, a.marque, a.cat, a.e.pmp, a.e.base, a.e.phys, a.e.ecart, a.e.val, a.e.compte ? (a.e.ecart === 0 ? 'Sans écart' : 'Écart') : 'Non compté', a.e.compte ? fmtDate((E.saisies[a.code] || {}).t) : '', a.it.b, traceDe(a)];
   const ent = ['Famille', 'Code', 'Référence', 'Désignation', 'Marque', 'Catégorie', 'PMP', 'Stock logiciel (au comptage)', 'Physique', 'Écart', 'Valeur écart', 'État', 'Compté le', 'Stock logiciel (dernier import)', 'Saisies'];
   const tri = l => [...l].sort((x, y) => x.fam.localeCompare(y.fam, 'fr') || x.it.o - y.it.o);
   const simple = a => [a.code, a.it.r, a.it.d, a.fam, a.marque, a.e.base, traceDe(a), a.e.phys, a.e.ecart, a.e.pmp, a.e.val, a.e.compte ? 'Écart' : 'Non compté'];
+  const entSimple = ['Code', 'Référence', 'Désignation', 'Famille', 'Marque', 'Qté logiciel', 'Saisies', 'Qté physique', 'Écart', 'PMP', 'Valeur écart', 'État'];
   return [
+    ['Écarts négatifs', [entSimple, ...tri(negatifs).map(simple)]],
+    ['Écarts positifs', [entSimple, ...tri(positifs).map(simple)]],
+    ['Non inventoriés', [entSimple, ...tri(non).map(simple)]],
     ['Écarts et non comptés', [['Code', 'Référence', 'Désignation', 'Famille', 'Marque', 'Qté logiciel', 'Saisies', 'Qté physique', 'Écart', 'PMP', 'Valeur écart', 'État'], ...tri([...ecarts, ...non]).map(simple)]],
     ['Synthèse familles', [['Famille', 'Articles', 'Comptés', 'Non comptés', 'Avec écart', 'Valeur stock logiciel', 'Manquants', 'Excédents', 'Écart net'], ...familles.map(f => [f.fam, f.n, f.comptes, f.non, f.ecarts, f.valeur, f.manque, f.exces, f.manque + f.exces])]],
-    ['Non comptés', [ent, ...tri(non).map(detail)]],
-    ['Écarts', [ent, ...[...ecarts].sort((x, y) => x.fam.localeCompare(y.fam, 'fr') || Math.abs(y.e.val) - Math.abs(x.e.val)).map(detail)]],
     ['Détail complet', [ent, ...tri(A).map(detail)]]
   ];
 }
@@ -754,7 +763,7 @@ $('btnExcel').addEventListener('click', () => {
   } catch (e) { dire('Le rapport n\'a pas pu être téléchargé. Utilisez « Copier le rapport » puis collez-le dans Excel.'); }
 });
 $('btnCopier').addEventListener('click', async () => {
-  const texte = feuillesRapport().slice(0, 2).map(([nom, lignes]) => nom + '\n' + lignes.map(l => l.map(c => c == null ? '' : typeof c === 'number' ? String(c).replace('.', ',') : String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n')).join('\n\n');
+  const texte = feuillesRapport().slice(0, 3).map(([nom, lignes]) => nom + '\n' + lignes.map(l => l.map(c => c == null ? '' : typeof c === 'number' ? String(c).replace('.', ',') : String(c).replace(/[\t\n]/g, ' ')).join('\t')).join('\n')).join('\n\n');
   try { await navigator.clipboard.writeText(texte); dire('Rapport copié. Collez-le dans Excel.'); } catch (e) { dire('La copie a été refusée par le navigateur.'); }
 });
 
