@@ -117,6 +117,8 @@ tr:last-child td{border-bottom:0}
 th.droite,td.droite{text-align:right}
 .des{font-weight:500}
 .sousligne{font-size:12px;color:var(--doux)}
+.c-stock.zero .qstock{color:var(--danger);font-weight:700;background:var(--danger-fond);border-radius:6px;padding:0 8px}
+.qte.zero{color:var(--danger);font-weight:700;border-color:var(--danger)}
 .trace{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:500;margin-bottom:2px;overflow-wrap:anywhere}
 .phys{display:flex;gap:6px;justify-content:flex-end;align-items:center}
 .ajout{font-weight:600;min-width:34px;padding:6px 0}
@@ -578,14 +580,16 @@ function majSelects() {
 
 /* ---------- Tableau de saisie ---------- */
 function pastilleEcart(e, nul) {
-  if (!e.compte) return el('span', { class: 'pastille neutre', text: nul ? 'stock nul' : 'à compter' });
+  if (!e.compte) return el('span', { class: 'pastille ' + (nul ? 'danger' : 'neutre'), text: nul ? 'stock nul' : 'à compter' });
   if (e.ecart === 0) return el('span', { class: 'pastille ok', text: '0' });
   return el('span', { class: 'pastille ' + (e.ecart < 0 ? 'danger' : 'alerte'), text: fmtSigne(e.ecart) });
 }
 function remplirLigne(tr, a, garderSaisie) {
   const { it, e } = a, s = E.saisies[a.code], c = tr._c;
   tr.className = (e.signal ? 'signal ' : '') + (e.compte ? 'compte' : a.nul ? 'nul' : 'non');
-  mettre(c.stock, fmtQ(e.base), a.unite && a.unite !== 'Unité' ? el('span', { class: 'sousligne', text: ' ' + a.unite }) : null,
+  c.stock.classList.toggle('zero', e.base === 0);
+  c.saisie.classList.toggle('zero', e.compte && e.phys === 0);
+  mettre(c.stock, el('span', { class: 'qstock', text: fmtQ(e.base) }), a.unite && a.unite !== 'Unité' ? el('span', { class: 'sousligne', text: ' ' + a.unite }) : null,
     e.signal ? el('div', {}, el('span', { class: 'pastille alerte', title: 'Quantité modifiée à l\'import du ' + fmtDate(it.ct), text: fmtQ(it.cd) + ' → ' + fmtQ(it.b) })) : null,
     e.compte && it.b !== e.base ? el('div', { class: 'sousligne', text: 'logiciel aujourd\'hui : ' + fmtQ(it.b) }) : null);
   c.pmp.textContent = fmtDA(e.pmp);
