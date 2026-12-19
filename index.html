@@ -96,20 +96,31 @@ button{cursor:pointer}
 
 <style>
 .filtres{display:grid;grid-template-columns:2fr repeat(4,1fr) auto;gap:8px;align-items:end}
-.filtres label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--doux);min-width:0}
+.filtres label,.filtres .recherche{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--doux);min-width:0}
+.ligne-recherche{display:flex;gap:6px}
+.ligne-recherche input{flex:1}
+.btn-clavier{display:none}
 .filtres input,.filtres select{border:1px solid var(--trait);background:var(--carte);border-radius:6px;padding:7px 9px;width:100%;min-width:0}
 .btn-filtres{display:none}
-#lecteur{width:100%;min-height:220px;background:#000;border-radius:8px;overflow:hidden}
-#lecteur video{width:100%!important}
+#lecteur{position:relative;width:100%;height:min(48vh,430px);background:#000;border-radius:8px;overflow:hidden}
+#lecteur video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.viseur{position:absolute;left:5%;top:34%;width:90%;height:32%;border:2px solid #fff;border-radius:8px;box-shadow:0 0 0 2000px rgba(0,0,0,.32);pointer-events:none}
+.scan-outils{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.scan-outils .btn{flex:1;min-height:44px}
+.scan-outils .btn[aria-pressed="true"]{background:var(--alerte-fond);border-color:var(--alerte);color:var(--alerte)}
+#dlgScan{width:min(520px,calc(100vw - 20px))}
+#dlgScan h2{margin-bottom:4px}
+#dlgScan #scanInfo{margin:0 0 8px;min-height:2.9em;font-size:14px}
 @media (max-width:1000px){
   .filtres{grid-template-columns:1fr 1fr;position:sticky;top:0;z-index:3;background:var(--fond);padding:8px 0;margin:-8px 0}
-  .filtres label:first-child{grid-column:1/-1;font-size:13px}
+  .filtres .recherche{grid-column:1/-1;font-size:13px}
+  .btn-clavier{display:block;flex:0 0 64px;min-height:56px;font-size:17px;font-weight:600;padding:0}
   .filtres input,.filtres select{font-size:17px;padding:12px 12px;min-height:50px}
   #fTexte{font-size:19px;min-height:56px;border-width:2px;border-color:var(--accent)}
   .btn-filtres{display:block;min-height:46px;font-size:16px}
   .btn-scan{grid-column:1/-1;min-height:54px;font-size:18px}
   #btnEffacer{min-height:46px;font-size:16px}
-  .filtres.replie label:not(:first-child){display:none}
+  .filtres.replie>label{display:none}
 }
 .compteur{font-size:13px;color:var(--doux)}
 .cadre{background:var(--carte);border:1px solid var(--trait);border-radius:8px;overflow-x:auto}
@@ -168,9 +179,13 @@ tr.non .qte{border-color:var(--accent)}
 </style>
 <section id="vue-saisie">
   <div class="filtres replie" id="filtres">
-    <label>Recherche (code, référence, désignation, marque)
-      <input type="search" id="fTexte" placeholder="ex. filtre huile, P012312, 044605A284" autocomplete="off">
-    </label>
+    <div class="recherche">
+      <label for="fTexte">Recherche (code, référence, désignation, marque)</label>
+      <div class="ligne-recherche">
+        <input type="search" id="fTexte" placeholder="ex. filtre huile, 1897, 044605A284" autocomplete="off" enterkeyhint="search">
+        <button class="btn btn-clavier" type="button" id="btnClavier" aria-pressed="false">123</button>
+      </div>
+    </div>
     <label>Famille<input id="fFam" list="lFam" placeholder="Toutes" autocomplete="off"><datalist id="lFam"></datalist></label>
     <label>Marque<input id="fMarque" list="lMarque" placeholder="Toutes" autocomplete="off"><datalist id="lMarque"></datalist></label>
     <label>Catégorie<input id="fCat" list="lCat" placeholder="Toutes" autocomplete="off"><datalist id="lCat"></datalist></label>
@@ -312,9 +327,14 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 
 <dialog id="dlgScan">
   <h2>Scanner une pièce</h2>
-  <p class="doux" id="scanInfo">Visez un code-barres : il est lu tout seul. Sinon, cadrez de près la référence imprimée et touchez « Lire la référence imprimée ».</p>
-  <div id="lecteur"></div>
-  <div class="pied"><button class="btn" type="button" id="scanFermer">Fermer</button><button class="btn principal" type="button" id="scanTexte">Lire la référence imprimée</button></div>
+  <p class="doux" id="scanInfo"></p>
+  <div id="lecteur"><video id="scanVideo" playsinline muted></video><div class="viseur"></div></div>
+  <div class="scan-outils">
+    <button class="btn" type="button" id="scanLampe" aria-pressed="false" hidden>Allumer la lampe</button>
+    <button class="btn" type="button" id="scanZoom" hidden>Zoom ×1</button>
+    <button class="btn" type="button" id="scanCamera" hidden>Caméra 1/2</button>
+  </div>
+  <div class="pied"><button class="btn" type="button" id="scanFermer">Fermer</button><button class="btn principal" type="button" id="scanTexte">Lire le texte</button></div>
 </dialog>
 <dialog id="dlg">
   <h2 id="dlgTitre"></h2>
@@ -330,8 +350,6 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script src="config.js"></script>
 
 <script id="logique">
@@ -438,41 +456,181 @@ function parFamille(articles) {
   }
   return [...m.values()].sort((x, y) => y.n - x.n);
 }
-/* Retrouve des articles dans un texte lu par la caméra. articles = [{code, ref, des}].
-   Ordre : code interne (P012262), puis référence fabricant, puis mots du nom du produit. */
-function reconnaitre(texte, articles) {
-  const brut = norm(texte), nu = x => norm(x).replace(/[^A-Z0-9]/g, '');
-  const connus = new Set(articles.map(a => a.code)), codes = [];
-  for (const m of brut.match(/P[O0-9]{6}(?![A-Z0-9])/g) || []) { const c = m.replace(/O/g, '0'); if (connus.has(c) && !codes.includes(c)) codes.push(c); }
-  if (codes.length) return { codes, motif: 'code' };
-  const jetons = [...new Set((brut.match(/[A-Z0-9][A-Z0-9\-\/.]{3,}/g) || []).map(nu).filter(j => j.length >= 5 && /\d/.test(j)))];
-  if (jetons.length) {
-    const exacts = [], proches = [], cites = [];
-    for (const a of articles) {
-      const r = nu(a.ref);
-      if (r && jetons.includes(r)) exacts.push(a.code);
-      else if (r.length >= 6 && jetons.some(j => j.length >= 6 && (r.includes(j) || j.includes(r)))) proches.push(a.code);
-      else if (jetons.some(j => j.length >= 8 && nu(a.des).includes(j))) cites.push(a.code);
-    }
-    const refs = [...exacts, ...(exacts.length ? [] : proches), ...cites].slice(0, 20);
-    if (refs.length) return { codes: refs, motif: 'reference' };
+/* ---------- Recherche : pertinence d'un article pour ce qui est tapé ---------- */
+/* « 1897 », « 001897 », « P1897 » et « P001897 » désignent tous le code P001897. */
+function memeCode(mot, code) {
+  const m = /^([A-Z]*)0*(\d+)$/.exec(mot), c = /^([A-Z]*)0*(\d+)$/.exec(code);
+  return !!m && !!c && m[2] === c[2] && (m[1] === '' || m[1] === c[1]);
+}
+/* Plus le nombre est petit, plus l'article remonte dans la liste :
+   0 c'est son code · 1 son code finit par le mot · 2 son code le contient · 3 sa référence commence par · 4 sa référence le contient · 5 trouvé ailleurs. */
+function pertinence(mot, code, refNue) {
+  const m = norm(mot).replace(/[^A-Z0-9]/g, ''), c = norm(code);
+  if (!m) return 5;
+  if (c === m || memeCode(m, c)) return 0;
+  if (c.endsWith(m)) return 1;
+  if (c.includes(m)) return 2;
+  if (refNue && refNue.startsWith(m)) return 3;
+  if (refNue && refNue.includes(m)) return 4;
+  return 5;
+}
+
+/* ---------- Reconnaissance d'un article dans ce que lit la caméra (code-barres ou texte) ---------- */
+const sansSigne = x => norm(x).replace(/[^A-Z0-9]/g, '');
+/* La lecture de texte confond certaines lettres et certains chiffres (O et 0, I et 1, S et 5…) : on compare les versions « repliées ». */
+const plier = s => s.replace(/[OQD]/g, '0').replace(/[IL]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2').replace(/G/g, '6');
+/* Prépare la recherche. articles = [{code, ref, des}]. */
+function indexLecture(articles) {
+  const codes = new Map(), refs = new Map(), plies = new Map(), fiches = [], formats = new Map();
+  const ranger = (carte, cle, code) => { const l = carte.get(cle); if (l) l.push(code); else carte.set(cle, [code]); };
+  for (const a of articles) {
+    const code = sansSigne(a.code), f = { code: a.code, rn: sansSigne(a.ref), dn: sansSigne(a.des), mots: new Set(norm(a.des + ' ' + a.ref).split(/[^A-Z0-9]+/).filter(Boolean)) };
+    fiches.push(f); codes.set(code, a.code);
+    if (f.rn.length >= 4) { ranger(refs, f.rn, a.code); ranger(plies, plier(f.rn), a.code); }
+    const m = /^([A-Z]+)(\d+)$/.exec(code);
+    if (m) { const cle = m[1] + ' ' + m[2].length; formats.set(cle, (formats.get(cle) || 0) + 1); }
   }
-  /* Pas de code ni de référence : on ne devine pas l'article. On rend seulement les mots lus qui existent dans les noms
-     des articles (marque, gamme, viscosité), pour lancer une recherche que la personne complète.
-     « SW-40 » lu pour « 5W-40 », « 5W » + « 40 » recollés en « 5W40 ». */
-  const bruts = brut.replace(/\bISW(?=[\s\-]?\d)/g, '15W').replace(/\bSW(?=[\s\-]?\d)/g, '5W').replace(/\bI(?=\dW[\s\-]?\d)/g, '1').split(/[^A-Z0-9]+/).filter(Boolean), lus = new Set();
+  /* Forme habituelle des codes de l'inventaire (ici « P » suivi de 6 chiffres), pour les repérer dans un texte. */
+  const courant = [...formats.entries()].sort((x, y) => y[1] - x[1])[0];
+  return { codes, refs, plies, fiches, parCode: new Map(fiches.map(f => [f.code, f])), prefixe: courant ? courant[0].split(' ')[0] : '', chiffres: courant ? Number(courant[0].split(' ')[1]) : 0 };
+}
+/* Retrouve des articles dans un texte lu par la caméra : d'abord le code interne, puis la référence du fabricant.
+   parTexte = true quand le texte vient de la lecture de caractères (tolère O/0, I/1…) et non d'un code-barres.
+   Rend { codes, motif: 'code' | 'reference' | null, exact }. */
+function reconnaitre(texte, idx, parTexte) {
+  const brut = norm(texte), trouves = [];
+  const ajouter = code => { if (code && !trouves.includes(code)) trouves.push(code); };
+  ajouter(idx.codes.get(sansSigne(brut)));
+  if (idx.prefixe) {
+    const re = new RegExp('(?:^|[^A-Z0-9])' + idx.prefixe + '([' + (parTexte ? '0-9OQDILSBZG' : '0-9') + ']{' + idx.chiffres + '})(?![A-Z0-9])', 'g');
+    for (let m; (m = re.exec(brut)); re.lastIndex = m.index + 1) {
+      if (parTexte && !/\d/.test(m[1])) continue;      /* « POOOO45 » est bien P000045 ; un mot sans aucun chiffre n'est pas un code */
+      ajouter(idx.codes.get(idx.prefixe + (parTexte ? plier(m[1]) : m[1])));
+    }
+  }
+  if (trouves.length) return { codes: trouves, motif: 'code', exact: true };
+  /* Référence : les groupes voisins d'une même ligne sont recollés, pour que « 90915-30002-8T » ou « 1 987 302 803 » fassent un seul mot. */
+  /* jetons : mot → true si le mot a l'allure d'un numéro de pièce (chaque groupe contient un chiffre ou fait deux lettres au plus),
+     false s'il contient un vrai mot (« SYNTIUM800EU10W40 »). */
+  const jetons = new Map();
+  for (const ligne of String(texte).split(/[\r\n|]+/)) {
+    const g = norm(ligne).split(/[^A-Z0-9]+/).filter(Boolean);
+    for (let a = 0; a < g.length; a++) {
+      let mot = '', piece = true;
+      for (let b = a; b < g.length && b < a + 6; b++) {
+        mot += g[b]; piece = piece && (/\d/.test(g[b]) || g[b].length <= 2);
+        if (mot.length > 26) break;
+        if (mot.length >= 5 && /\d/.test(mot)) jetons.set(mot, piece || jetons.get(mot) === true);
+      }
+    }
+  }
+  const entier = sansSigne(brut);      /* un code-barres ne contient souvent que la référence : le texte entier est essayé tel quel, quelle que soit sa longueur */
+  if (entier.length >= 5 && /\d/.test(entier) && !jetons.has(entier)) jetons.set(entier, true);
+  const longs = [...jetons.keys()].sort((x, y) => y.length - x.length);
+  /* Référence exacte. On y joint les articles qui citent cette référence dans leur désignation (pièces équivalentes d'une autre marque)
+     ou dans leur propre référence (kits) : la personne choisit. Une « référence » citée par beaucoup d'articles (10W40, 205/55R16, 100AH…)
+     est une caractéristique, pas une référence : elle ne désigne aucun article à elle seule et on l'ignore ici. */
+  const avecCitations = exacts => {
+    const rn = idx.parCode.get(exacts[0]).rn, citants = idx.fiches.filter(f => f.rn !== rn && (f.dn.includes(rn) || (rn.length >= 8 && f.rn.includes(rn)))).map(f => f.code);
+    return exacts.length + citants.length > 8 ? null : [...exacts, ...citants];
+  };
+  for (const passe of parTexte ? ['exact', 'plie'] : ['exact']) {
+    for (const mot of longs) {
+      const exacts = passe === 'exact' ? idx.refs.get(mot) : idx.plies.get(plier(mot)), codes = exacts && avecCitations(exacts);
+      if (codes) return { codes, motif: 'reference', exact: true };
+    }
+  }
+  /* Référence proche : l'une contient l'autre (7 caractères au moins), ou la désignation cite ce qui est lu
+     (8 caractères au moins pour un numéro de pièce, 12 pour un nom : « 10W40 API » se retrouve dans trop de désignations sans rapport).
+     On part du mot le plus long, le plus précis. Un mot qui ramène plus de 8 articles est une caractéristique (dimension de pneu…) : on passe au suivant. */
+  for (const mot of longs.filter(m => m.length >= 7).slice(0, 40)) {
+    const proches = [], cites = [], cite = mot.length >= (jetons.get(mot) ? 8 : 12);
+    for (const f of idx.fiches) {
+      if (f.rn.length >= 6 && (f.rn.includes(mot) || (f.rn.length >= 7 && mot.includes(f.rn)))) proches.push(f.code);
+      else if (cite && f.dn.includes(mot)) cites.push(f.code);
+    }
+    const n = proches.length + cites.length;
+    if (n >= 1 && n <= 8) return { codes: [...proches, ...cites], motif: 'reference', exact: false };
+  }
+  return { codes: [], motif: null, exact: false };
+}
+/* Ni code ni référence : on ne devine pas l'article. On rend seulement les mots lus qui existent dans les noms des articles
+   (marque, gamme, viscosité), pour lancer une recherche que la personne complète.
+   « SW-40 » lu pour « 5W-40 », « 5W » + « 40 » recollés en « 5W40 ». Une viscosité seule ne suffit pas : il faut un mot de marque ou de gamme. */
+function motsConnus(texte, idx) {
+  const bruts = norm(texte).replace(/\bISW(?=[\s\-]?\d)/g, '15W').replace(/\bSW(?=[\s\-]?\d)/g, '5W').replace(/\bI(?=\dW[\s\-]?\d)/g, '1').split(/[^A-Z0-9]+/).filter(Boolean), lus = new Set();
   bruts.forEach((m, i) => { if (/^\d+W$/.test(m) && /^\d+$/.test(bruts[i + 1] || '')) lus.add(m + bruts[i + 1]); else if (m.length >= 3 && /[A-Z]/.test(m)) lus.add(m); });
-  if (!lus.size) return { codes: [], motif: null };
-  const fiches = articles.map(a => new Set(norm(a.des + ' ' + a.ref).split(/[^A-Z0-9]+/)));
-  const banals = new Set(['HUILE', 'FILTRE', 'MOTEUR', 'POUR', 'AVEC', 'KIT', 'JEUX', 'TOTAL']);
-  const frequence = m => fiches.reduce((t, f) => t + (f.has(m) ? 1 : 0), 0);
+  const banals = new Set(['HUILE', 'FILTRE', 'MOTEUR', 'POUR', 'AVEC', 'KIT', 'JEUX', 'TOTAL', 'ACEA', 'API', 'SAE']);
+  const frequence = m => idx.fiches.reduce((t, f) => t + (f.mots.has(m) ? 1 : 0), 0);
   const presents = [...lus].filter(m => !banals.has(m)).map(m => ({ m, n: frequence(m) })).filter(x => x.n > 0).sort((x, y) => y.m.length - x.m.length || x.n - y.n);
   const mots = [];
-  for (const x of presents) { if (mots.length >= 3) break; if (fiches.some(f => f.has(x.m) && mots.every(k => f.has(k)))) mots.push(x.m); }
-  /* Une viscosité seule (5W40) ne suffit pas : il faut au moins un mot de marque ou de gamme. */
-  return mots.some(m => /^[A-Z]{3,}$/.test(m)) ? { codes: [], motif: 'mots', mots } : { codes: [], motif: null };
+  for (const x of presents) { if (mots.length >= 3) break; if (idx.fiches.some(f => f.mots.has(x.m) && mots.every(k => f.mots.has(k)))) mots.push(x.m); }
+  return mots.some(m => /^[A-Z]{3,}$/.test(m)) ? mots : [];
 }
-if (typeof module !== 'undefined') module.exports = { norm, nombre, calculer, termes, trace, reconnaitre, lireLignes, comparer, etat, parFamille };
+
+/* ---------- Lecture renforcée des codes-barres abîmés ---------- */
+/* Un code-barres est identique sur toute sa hauteur. En moyennant les lignes d'une bande de l'image, les manques d'impression
+   et le grain s'effacent. On essaie plusieurs inclinaisons et plusieurs niveaux de netteté, puis le lecteur lit ces lignes.
+   gris = image en niveaux de gris (un octet par point), L = largeur. Rend une image de L points de large, une ligne par essai. */
+const INCLINAISONS = [-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10], NETTETES = [0, 1.5, 3];
+const NOYAU_FLOU = (() => { const k = []; let s = 0; for (let i = -6; i <= 6; i++) { const v = Math.exp(-i * i / 8); k.push(v); s += v; } return k.map(v => v / s); })();
+function bandeRenforcee(gris, L, y0, h) {
+  const n = INCLINAISONS.length * NETTETES.length, img = new Uint8ClampedArray(L * n * 4), p = new Float32Array(L), f = new Float32Array(L), q = new Float32Array(L), ech = new Float32Array(Math.ceil(L / 4));
+  let ligne = 0;
+  for (const c0 of INCLINAISONS) {
+    const c = c0 * h / 48;
+    p.fill(0);
+    for (let r = 0; r < h; r++) {
+      const d = Math.round(c * (r - (h - 1) / 2) / h), base = (y0 + r) * L;
+      for (let x = 0; x < L; x++) { const xs = x - d; p[x] += gris[base + (xs < 0 ? 0 : xs >= L ? L - 1 : xs)]; }
+    }
+    for (let x = 0; x < L; x++) p[x] /= h;
+    for (let x = 0; x < L; x++) { let t = 0; for (let i = -6; i <= 6; i++) { const xs = x + i; t += NOYAU_FLOU[i + 6] * p[xs < 0 ? 0 : xs >= L ? L - 1 : xs]; } f[x] = t; }
+    for (const net of NETTETES) {
+      for (let x = 0; x < L; x++) q[x] = p[x] + net * (p[x] - f[x]);
+      for (let i = 0; i < ech.length; i++) ech[i] = q[Math.min(L - 1, i * 4)];
+      ech.sort();
+      const bas = ech[Math.floor(ech.length * 0.02)], haut = ech[Math.floor(ech.length * 0.98)], k = 255 / Math.max(1, haut - bas);
+      for (let x = 0, o = ligne * L * 4; x < L; x++, o += 4) { const v = (q[x] - bas) * k; img[o] = img[o + 1] = img[o + 2] = v; img[o + 3] = 255; }
+      ligne++;
+    }
+  }
+  return { data: img, width: L, height: n };
+}
+/* Lit la zone bande par bande. Rend les textes lus, avec les bandes qui les ont donnés : un texte vu dans deux bandes est sûr.
+   pause (facultatif) : fonction appelée toutes les quatre bandes pour rendre la main à l'écran. */
+async function lireRenforce(lire, gris, L, H, options, pause) {
+  const h = Math.max(16, Math.round(48 * L / 972 / 2) * 2), pas = h / 2, votes = new Map();
+  for (let y0 = 0, i = 0; y0 + h <= H; y0 += pas, i++) {
+    for (const r of await lire(bandeRenforcee(gris, L, y0, h), options)) {
+      const cle = r.format + '\u0001' + r.text;
+      if (!votes.has(cle)) votes.set(cle, { format: r.format, texte: r.text, bandes: [] });
+      votes.get(cle).bandes.push(i);
+    }
+    if (pause && i % 4 === 3) await pause();
+  }
+  return [...votes.values()].sort((a, b) => b.bandes.length - a.bandes.length);
+}
+/* ---------- Lecture du texte imprimé ---------- */
+/* Flou léger d'une image en gris : les caractères imprimés par points (nos étiquettes) deviennent des traits continus,
+   que la lecture de texte reconnaît mieux. gris = un octet par point. */
+function flouGris(gris, L, H, sigma) {
+  const r = Math.max(1, Math.ceil(sigma * 2.5)), k = []; let somme = 0;
+  for (let i = -r; i <= r; i++) { const v = Math.exp(-i * i / (2 * sigma * sigma)); k.push(v); somme += v; }
+  const tmp = new Float32Array(L * H), res = new Uint8Array(L * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) { let t = 0; for (let i = -r; i <= r; i++) { const xs = x + i; t += k[i + r] * gris[y * L + (xs < 0 ? 0 : xs >= L ? L - 1 : xs)]; } tmp[y * L + x] = t / somme; }
+  for (let y = 0; y < H; y++) for (let x = 0; x < L; x++) { let t = 0; for (let i = -r; i <= r; i++) { const ys = y + i; t += k[i + r] * tmp[(ys < 0 ? 0 : ys >= H ? H - 1 : ys) * L + x]; } res[y * L + x] = Math.round(t / somme); }
+  return res;
+}
+/* Le texte du cadre est lu plusieurs fois (tailles et netteté différentes) et chaque lecture donne une voix au code d'étiquette qu'elle contient.
+   Une lecture seule confond trop souvent un 6 avec un 5 ou un 8, et les codes voisins existent presque tous dans l'inventaire :
+   un code n'est donc retenu qu'avec trois voix au moins et deux voix d'avance sur le suivant.
+   voix = Map code → nombre de lectures. Rend le code retenu, ou null. */
+function codeElu(voix) {
+  const tri = [...voix.entries()].sort((a, b) => b[1] - a[1]);
+  return tri.length && tri[0][1] >= 3 && tri[0][1] - (tri[1] ? tri[1][1] : 0) >= 2 ? tri[0][0] : null;
+}
+if (typeof module !== 'undefined') module.exports = { norm, nombre, calculer, termes, trace, memeCode, pertinence, indexLecture, reconnaitre, motsConnus, bandeRenforcee, lireRenforce, flouGris, codeElu, lireLignes, comparer, etat, parFamille };
 </script>
 
 <script>
@@ -542,6 +700,9 @@ function magasinLocal() {
 
 /* ---------- État de la page ---------- */
 const $ = id => document.getElementById(id);
+/* Petits réglages gardés sur l'appareil (clavier de recherche, zoom du scan, sauvegarde automatique). */
+const lireReglage = (c, defaut) => { try { return localStorage.getItem(c) ?? defaut; } catch (e) { return defaut; } };
+const ecrireReglage = (c, v) => { try { localStorage.setItem(c, v); } catch (e) {} };
 const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: '', nuls: false, codes: null };
 const E = {
   magasin: null, liste: {}, listePrete: false, ex: null, fermer: null,
@@ -579,10 +740,10 @@ function recalculer() {
   E.articles = Object.keys(E.stock).map(code => {
     const it = E.stock[code];
     let f = E.fiches.get(code);
-    if (!f) { f = infosFamille(code); f.cle = norm([code, it.r, it.d, f.marque, f.cat, f.fam].join(' ')); f.nue = norm(code + ' ' + it.r).replace(/[^A-Z0-9 ]/g, ''); E.fiches.set(code, f); }
+    if (!f) { f = infosFamille(code); f.cle = norm([code, it.r, it.d, f.marque, f.cat, f.fam].join(' ')); f.nue = norm(code + ' ' + it.r).replace(/[^A-Z0-9 ]/g, ''); f.rn = norm(it.r).replace(/[^A-Z0-9]/g, ''); E.fiches.set(code, f); }
     const e = etat(it, E.saisies[code]);
     /* Stock logiciel nul et rien de compté : l'article n'est pas à inventorier, sauf si on le trouve et qu'on saisit une quantité. */
-    return { code, it, fam: f.fam, marque: f.marque, cat: f.cat, unite: f.unite, cle: f.cle, nue: f.nue, e, nul: !e.compte && !e.signal && it.b === 0 };
+    return { code, it, fam: f.fam, marque: f.marque, cat: f.cat, unite: f.unite, cle: f.cle, nue: f.nue, rn: f.rn, e, nul: !e.compte && !e.signal && it.b === 0 };
   }).sort((a, b) => a.it.o - b.it.o);
   E.perimetre = E.articles.filter(a => !a.nul);
 }
@@ -605,6 +766,7 @@ function passe(a, f) {
       if (!mot || a.cle.includes(mot)) continue;
       /* Même code écrit sans tirets ni points, comme sur un code-barres. */
       const nu = mot.replace(/[^A-Z0-9]/g, '');
+      if (memeCode(nu, a.code)) continue;
       if (!(nu.length >= 4 && a.nue.replace(/ /g, '').includes(nu))) return false;
     }
   }
@@ -693,7 +855,16 @@ function creerLigne(a) {
 }
 function afficherListe() {
   E.vue = E.articles.filter(a => passe(a, E.filtres));
+  E.codeTrouve = null;
   if (E.filtres.codes) E.vue.sort((x, y) => E.filtres.codes.indexOf(x.code) - E.filtres.codes.indexOf(y.code));
+  else if (E.filtres.texte) {
+    /* L'article dont le code correspond à ce qui est tapé passe en premier, puis les codes qui finissent par ces chiffres,
+       puis les références ; à égalité, les articles à inventorier passent avant ceux à stock nul. */
+    const mots = norm(E.filtres.texte).split(/\s+/).filter(Boolean), rang = new Map();
+    for (const a of E.vue) rang.set(a, mots.reduce((t, m) => t + pertinence(m, a.code, a.rn), 0));
+    E.vue.sort((x, y) => rang.get(x) - rang.get(y) || (x.nul ? 1 : 0) - (y.nul ? 1 : 0) || x.it.o - y.it.o);
+    if (mots.length === 1 && E.vue.length && rang.get(E.vue[0]) === 0) E.codeTrouve = E.vue[0].code;
+  }
   const visibles = E.vue.slice(0, E.limite);
   /* Articles à stock nul qui correspondent aux filtres mais restent masqués : proposer de les afficher. */
   const caches = !E.filtres.nuls && !E.filtres.texte && (E.filtres.fam || E.filtres.marque || E.filtres.cat) && (E.filtres.etat === 'atraiter' || E.filtres.etat === '')
@@ -775,7 +946,8 @@ $('lignes').addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.classList.contains('qte')) return;
   ev.preventDefault();
   const champs = [...$('lignes').querySelectorAll('.qte')], suivant = champs[champs.indexOf(ev.target) + 1];
-  if (suivant) { suivant.focus(); suivant.select(); } else ev.target.blur();
+  if (E.codeTrouve && ev.target.dataset.code === E.codeTrouve) { $('fTexte').focus(); $('fTexte').select(); }
+  else if (suivant) { suivant.focus(); suivant.select(); } else ev.target.blur();
 });
 
 /* ---------- Filtres ---------- */
@@ -785,7 +957,28 @@ function appliquerFiltres() {
   majTuiles(); afficherListe();
 }
 let minuterieTexte;
-$('fTexte').addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres.texte = $('fTexte').value; E.filtres.codes = null; E.limite = 150; majTuiles(); afficherListe(); }, 180); });
+function chercherTexte() { clearTimeout(minuterieTexte); E.filtres.texte = $('fTexte').value; E.filtres.codes = null; E.limite = 150; majTuiles(); afficherListe(); }
+$('fTexte').addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(chercherTexte, 180); });
+/* Entrée dans la recherche : on passe directement à la quantité du premier article trouvé. */
+$('fTexte').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter') return;
+  ev.preventDefault(); chercherTexte();
+  const champ = $('lignes').querySelector('.qte');
+  if (champ) { champ.focus(); champ.select(); }
+});
+/* Après un article trouvé par son code, revenir dans la recherche sélectionne l'ancien code : il suffit de taper le suivant. */
+$('fTexte').addEventListener('focus', () => { if (E.codeTrouve) $('fTexte').select(); });
+/* Bouton « 123 » : clavier de chiffres pour taper un code d'article, « ABC » pour revenir aux lettres. */
+function reglerClavier(chiffres, reprendre) {
+  const c = $('fTexte'), b = $('btnClavier');
+  c.setAttribute('inputmode', chiffres ? 'numeric' : 'search');
+  c.placeholder = chiffres ? 'chiffres du code, ex. 1897' : 'ex. filtre huile, 1897, 044605A284';
+  b.textContent = chiffres ? 'ABC' : '123'; b.setAttribute('aria-pressed', String(chiffres));
+  b.setAttribute('aria-label', chiffres ? 'Revenir au clavier des lettres' : 'Passer au clavier des chiffres pour taper un code');
+  if (reprendre) { ecrireReglage('inventaire-clavier', chiffres ? 'chiffres' : 'lettres'); c.blur(); setTimeout(() => c.focus(), 80); }
+}
+$('btnClavier').addEventListener('click', () => reglerClavier($('fTexte').getAttribute('inputmode') !== 'numeric', true));
+reglerClavier(lireReglage('inventaire-clavier', 'lettres') === 'chiffres', false);
 for (const [id, c] of [['fFam', 'fam'], ['fMarque', 'marque'], ['fCat', 'cat']]) $(id).addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres[c] = $(id).value.trim(); E.filtres.nuls = false; E.limite = 150; majTuiles(); afficherListe(); }, 180); });
 $('fEtat').addEventListener('change', () => { E.filtres.etat = $('fEtat').value; appliquerFiltres(); });
 $('btnEffacer').addEventListener('click', () => { E.filtres = { ...FILTRES_DEPART }; appliquerFiltres(); });
@@ -1011,97 +1204,352 @@ function demarrer() {
   magasin.liste(v => { E.liste = v; E.listePrete = true; clearTimeout(attente); majExercices(); });
   magasin.famille(v => { E.famSurcharge = v; E.fiches.clear(); toutMettreAJour(true); });
 }
-/* ---------- Scan d'un code-barres avec l'appareil photo ---------- */
-let lecteur = null;
-async function fermerScan() {
-  const l = lecteur; lecteur = null;
-  if (l) { try { await l.stop(); } catch (e) {} try { l.clear(); } catch (e) {} }
+/* ---------- Scan : code-barres et texte, avec l'appareil photo ---------- */
+/* L'image de la caméra est analysée en pleine résolution. À chaque passe, trois lecteurs se relaient :
+   1. le lecteur de codes-barres du téléphone, quand le navigateur en fournit un (Chrome sur Android) ;
+   2. ZXing (fichiers du dossier lib/), sur la zone du cadre, puis de temps en temps sur toute l'image ;
+   3. la lecture renforcée (lignes moyennées), pour les étiquettes pâles, trouées ou un peu floues.
+   Un article n'est affiché que si la lecture est confirmée : voir decider(). */
+const S = { session: 0, flux: null, piste: null, natif: null, natifEssaye: false, natifEchecs: 0, zxing: null, lire: null, ocr: null, ocrEnCours: false,
+  poids: new Map(), comptes: new Set(), vus: new Map(), passes: 0, source: '', debut: 0, conseil: false, zooms: [], zoom: 1, lampe: false, cameras: [], bascule: false,
+  toile: null, toileVue: null, idx: null, idxStock: null };
+const FORMATS_ZXING = ['Code39', 'Code128', 'Code93', 'EAN13', 'EAN8', 'UPCA', 'UPCE'];
+const FORMATS_NATIFS = ['code_39', 'code_128', 'code_93', 'ean_13', 'ean_8', 'upc_a', 'upc_e'];
+const OPT_SIMPLE = { formats: FORMATS_ZXING }, OPT_RENFORT = { formats: FORMATS_ZXING, minLineCount: 2, tryRotate: false, tryInvert: false, tryDownscale: false };
+const SANS_CONTROLE = /^code_?39$/i;     /* le Code 39 n'a pas de chiffre de contrôle : une lecture seule ne suffit pas */
+const CODE_COMMERCE = /^(ean|upc)/i;     /* code du commerce (13 chiffres…) : ce n'est pas une référence de pièce */
+const VISEUR = { gauche: 0.05, haut: 0.34, largeur: 0.9, hauteur: 0.32 };   /* mêmes proportions que .viseur dans le CSS */
+const AIDE_SCAN = 'Placez le code-barres dans le cadre, bien à plat : il est lu tout seul. Illisible ? Cadrez le code ou la référence imprimés et touchez « Lire le texte ».';
+const OCR_SCRIPT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+const OCR_FICHIERS = { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int' };
+const scripts = new Map();
+function chargerScript(src) {
+  if (!scripts.has(src)) scripts.set(src, new Promise((ok, ko) => {
+    const s = document.createElement('script'); s.src = src; s.onload = () => ok();
+    s.onerror = () => { scripts.delete(src); s.remove(); ko(new Error('Chargement impossible : ' + src)); };
+    document.head.append(s);
+  }));
+  return scripts.get(src);
+}
+const souffler = () => new Promise(r => setTimeout(r, 0));   /* rend la main à l'écran entre deux calculs */
+const infoScan = texte => { $('scanInfo').textContent = texte; };
+const abrege = t => t.length > 30 ? t.slice(0, 28) + '…' : t;
+/* Index de recherche des articles, refait seulement quand le stock change. */
+function indexCourant() {
+  if (!S.idx || S.idxStock !== E.stock) { S.idx = indexLecture(E.articles.map(a => ({ code: a.code, ref: a.it.r, des: a.it.d }))); S.idxStock = E.stock; }
+  return S.idx;
+}
+function preparerZxing() {
+  if (!S.zxing) S.zxing = chargerScript('lib/zxing-reader.js')
+    .then(() => ZXingWASM.prepareZXingModule({ overrides: { locateFile: (chemin, prefixe) => chemin.endsWith('.wasm') ? 'lib/' + chemin : prefixe + chemin }, fireImmediately: true }))
+    .then(() => ZXingWASM.readBarcodes)
+    .catch(() => { S.zxing = null; return null; });
+  return S.zxing;
+}
+async function preparerNatif() {
+  if (S.natifEssaye) return;
+  S.natifEssaye = true;
+  try {
+    if (!('BarcodeDetector' in window)) return;
+    const dispo = await BarcodeDetector.getSupportedFormats(), formats = FORMATS_NATIFS.filter(f => dispo.includes(f));
+    if (formats.length) S.natif = new BarcodeDetector({ formats });
+  } catch (e) { S.natif = null; }
+}
+/* Partie de l'image de la caméra réellement affichée (la vidéo remplit sa boîte en étant rognée), puis zone du cadre. */
+function zoneVue(v) {
+  const b = $('lecteur'), e = Math.max(b.clientWidth / v.videoWidth, b.clientHeight / v.videoHeight);
+  if (!(e > 0)) return { x: 0, y: 0, l: v.videoWidth, h: v.videoHeight };
+  const l = b.clientWidth / e, h = b.clientHeight / e;
+  return { x: (v.videoWidth - l) / 2, y: (v.videoHeight - h) / 2, l, h };
+}
+function zoneViseur(v) { const z = zoneVue(v); return { x: z.x + VISEUR.gauche * z.l, y: z.y + VISEUR.haut * z.h, l: VISEUR.largeur * z.l, h: VISEUR.hauteur * z.h }; }
+function imageZone(v, z, largeurMax, toile) {
+  const e = Math.min(1, largeurMax / z.l), L = Math.max(8, Math.round(z.l * e)), H = Math.max(8, Math.round(z.h * e));
+  toile = toile || document.createElement('canvas');
+  if (toile.width !== L || toile.height !== H) { toile.width = L; toile.height = H; }
+  const ctx = toile.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(v, z.x, z.y, z.l, z.h, 0, 0, L, H);
+  return { toile, ctx, L, H };
+}
+function arreterCamera() {
+  if (S.flux) { for (const t of S.flux.getTracks()) { try { t.stop(); } catch (e) {} } }
+  S.flux = null; S.piste = null;
+  const v = $('scanVideo'); try { v.pause(); } catch (e) {} v.srcObject = null;
+}
+function fermerScan() {
+  S.session++;
+  arreterCamera();
   if ($('dlgScan').open) $('dlgScan').close();
 }
-function codeScanne(texte) {
-  fermerScan();
-  E.filtres = { ...FILTRES_DEPART, texte: String(texte).trim() };
-  if (location.hash !== '#saisie') location.hash = 'saisie';
-  appliquerFiltres();
-  if (E.vue.length === 1) { const code = E.vue[0].code; setTimeout(() => { const champ = $('q-' + code); if (champ) { champ.focus(); champ.select(); } }, 250); dire('Article trouvé : ' + E.vue[0].it.d); }
-  else if (!E.vue.length) dire('Code lu : ' + texte + '. Aucun article ne porte ce code ou cette référence.');
-  else dire('Code lu : ' + texte + '. ' + E.vue.length + ' articles correspondent.');
-}
-/* Un code inconnu (par exemple le code-barres du fabricant sur la même boîte) ne ferme pas la caméra : on continue à viser. */
-function lectureScan(texte) {
-  const t = String(texte).trim();
-  if (!t) return;
-  if (E.articles.some(a => passe(a, { ...FILTRES_DEPART, texte: t }))) { codeScanne(t); return; }
-  const r = reconnaitre(t, fichesLecture());
-  if (r.codes.length) { montrerProposes(r, 'Code-barres ' + t); return; }
-  $('scanInfo').textContent = 'Code lu : ' + t + ' : inconnu dans l\'inventaire. Visez un autre code-barres de la boîte, ou touchez « Lire la référence imprimée ».';
-}
-const fichesLecture = () => E.articles.map(a => ({ code: a.code, ref: a.it.r, des: a.it.d }));
-function montrerProposes(r, origine) {
+/* Affiche le ou les articles reconnus et referme la caméra. */
+function montrerProposes(r, origine, aVerifier) {
   fermerScan();
   E.filtres = { ...FILTRES_DEPART, codes: r.codes };
   if (location.hash !== '#saisie') location.hash = 'saisie';
   appliquerFiltres();
-  const quoi = r.motif === 'code' ? 'code de l\'étiquette' : 'référence';
-  if (r.codes.length === 1) { setTimeout(() => { const champ = $('q-' + r.codes[0]); if (champ) { champ.focus(); champ.select(); } }, 250); dire(origine + ' : article trouvé par ' + quoi + '.'); }
+  const quoi = r.motif === 'code' ? 'code de l\'étiquette' : r.exact === false ? 'référence proche' : 'référence';
+  if (r.codes.length === 1) {
+    /* Lecture à vérifier : la case de quantité n'est pas ouverte d'office, pour que la personne regarde d'abord l'article affiché. */
+    if (!aVerifier) setTimeout(() => { const champ = $('q-' + r.codes[0]); if (champ) { champ.focus(); champ.select(); } }, 250);
+    dire(origine + ' : article ' + r.codes[0] + ' trouvé par ' + quoi + '.' + (aVerifier ? ' Vérifiez que c\'est bien le code ou la référence de la pièce avant de saisir.' : ''));
+  }
   else dire(origine + ' : ' + r.codes.length + ' articles possibles (' + quoi + '). Choisissez le bon.');
 }
-/* Lecture du texte visible (référence imprimée, code sous le code-barres, nom du produit) par reconnaissance de caractères. */
-let ocr = null, ocrEnCours = false;
-async function lireTexte() {
-  const video = document.querySelector('#lecteur video');
-  if (ocrEnCours) return;
-  if (!video || !video.videoWidth) { $('scanInfo').textContent = 'La caméra n\'est pas encore prête.'; return; }
-  if (!window.Tesseract) { $('scanInfo').textContent = 'La lecture de texte n\'a pas pu être chargée. Vérifiez la connexion puis rechargez la page.'; return; }
-  ocrEnCours = true; $('scanTexte').disabled = true;
-  try {
-    /* Image figée : bande centrale de la vue, agrandie pour que les petits caractères soient lisibles. */
-    const hl = Math.round(video.videoHeight * 0.7), y0 = Math.round((video.videoHeight - hl) / 2), ech = Math.min(2, 1200 / video.videoWidth);
-    const c = document.createElement('canvas'); c.width = Math.round(video.videoWidth * ech); c.height = Math.round(hl * ech);
-    c.getContext('2d').drawImage(video, 0, y0, video.videoWidth, hl, 0, 0, c.width, c.height);
-    if (!ocr) {
-      $('scanInfo').textContent = 'Préparation de la lecture de texte (au premier usage, quelques mégaoctets à télécharger)…';
-      ocr = await Tesseract.createWorker('eng', 1, { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int' });
+/* Décide quoi faire de ce qui vient d'être lu. lus = [{ texte, format, poids }], lecteur = 'n' (téléphone), 'z' (ZXing) ou 'r' (renforcée).
+   Chaque lecture apporte un poids ; un code n'est accepté qu'à partir de 2 :
+   - un code à chiffre de contrôle (Code 128, EAN…) lu directement vaut 2 ;
+   - un Code 39 lu directement vaut 1 : il doit être confirmé par un autre lecteur ou par l'image suivante ;
+   - une lecture renforcée vaut 1 par bande d'image qui donne le même texte.
+   Rend true si un article a été affiché. */
+function decider(lus, lecteur) {
+  const idx = indexCourant(), bons = [];
+  let inconnu = '';
+  for (const l of lus) {
+    const t = String(l.texte || '').trim(), cle = lecteur + '\u0001' + t;
+    if (!t) continue;
+    if (!S.comptes.has(cle)) { S.comptes.add(cle); S.poids.set(t, Math.min(9, (S.poids.get(t) || 0) + l.poids)); }
+    if (S.poids.get(t) < 2) continue;
+    let r = S.vus.get(t);
+    if (!r) {
+      r = reconnaitre(t, idx, false);
+      if (!r.exact && CODE_COMMERCE.test(l.format || '')) r = { codes: [], motif: null, exact: false };
+      S.vus.set(t, r);
     }
-    $('scanInfo').textContent = 'Lecture du texte en cours…';
-    const res = await ocr.recognize(c);
-    const texte = (res.data.text || '').replace(/\s+/g, ' ').trim();
-    let r = reconnaitre(texte, fichesLecture());
-    /* Pour une recherche par nom, ne garder que les mots lus avec une bonne certitude. */
-    if (!r.codes.length) r = reconnaitre((res.data.words || []).filter(m => m.confidence >= 70).map(m => m.text).join(' '), fichesLecture());
-    if (!lecteur) return;
-    if (r.codes.length) montrerProposes(r, 'Texte lu');
-    else if (r.motif === 'mots') {
+    if (r.codes.length) bons.push({ r, t }); else inconnu = t;
+  }
+  if (bons.length) {
+    /* Le code de l'étiquette passe avant une référence du fabricant lue sur la même boîte ; une référence exacte avant une référence proche. */
+    const rang = b => b.r.motif === 'code' ? 0 : b.r.exact ? 1 : 2, mieux = Math.min(...bons.map(rang)), retenus = bons.filter(b => rang(b) === mieux);
+    const codes = [...new Set(retenus.flatMap(b => b.r.codes))];
+    montrerProposes({ codes, motif: retenus[0].r.motif, exact: retenus[0].r.exact }, 'Code-barres ' + abrege(retenus[0].t), mieux === 2);
+    return true;
+  }
+  if (inconnu) infoScan('Code-barres lu (' + abrege(inconnu) + '), mais il ne correspond à aucun article. Visez le code-barres de notre étiquette, ou touchez « Lire le texte ».');
+  return false;
+}
+/* Pour un code-barres déjà lu et sûr (sert aussi aux essais). */
+function lectureScan(texte, format) { S.comptes.clear(); return decider([{ texte, format: format || '', poids: 2 }], 'z'); }
+const poidsDirect = format => SANS_CONTROLE.test(format || '') ? 1 : 2;
+async function passeScan(session) {
+  const v = $('scanVideo');
+  if (session !== S.session) return;
+  try {
+    if (S.flux && !S.bascule && v.readyState >= 2 && v.videoWidth) {
+      S.passes++; S.comptes.clear();
+      /* Rien de lu après quelques secondes : un conseil adapté à ce que propose l'appareil. */
+      if (!S.conseil && performance.now() - S.debut > 7000 && $('scanInfo').textContent === AIDE_SCAN) {
+        S.conseil = true;
+        infoScan('Rien de lu pour l\'instant. Faites tenir tout le code-barres dans le cadre, sans reflet' + ($('scanZoom').hidden ? '' : ', essayez le zoom') + ($('scanLampe').hidden ? '' : ', allumez la lampe') + ' ; ou touchez « Lire le texte ».');
+      }
+      let fini = false;
+      if (S.natif) {
+        try { S.source = 'téléphone'; fini = decider((await S.natif.detect(v)).map(c => ({ texte: c.rawValue, format: c.format, poids: poidsDirect(c.format) })), 'n'); S.natifEchecs = 0; }
+        catch (e) { if (++S.natifEchecs >= 5) S.natif = null; }
+      }
+      if (!fini && S.lire && session === S.session && S.flux) {
+        const b = imageZone(v, zoneViseur(v), 1100, S.toile); S.toile = b.toile;
+        const img = b.ctx.getImageData(0, 0, b.L, b.H);
+        S.source = 'cadre'; fini = decider((await S.lire(img, OPT_SIMPLE)).map(r => ({ texte: r.text, format: r.format, poids: poidsDirect(r.format) })), 'z');
+        if (!fini && session === S.session) {
+          await souffler();
+          const gris = new Uint8Array(b.L * b.H);
+          for (let i = 0, j = 0; i < gris.length; i++, j += 4) gris[i] = (img.data[j] * 77 + img.data[j + 1] * 150 + img.data[j + 2] * 29) >> 8;
+          const votes = await lireRenforce(S.lire, gris, b.L, b.H, OPT_RENFORT, souffler);
+          if (session === S.session) { S.source = 'renforcée'; fini = decider(votes.map(x => ({ texte: x.texte, format: x.format, poids: Math.min(2, x.bandes.length) })), 'r'); }
+        }
+        /* Une passe sur trois, toute l'image visible : pour un code-barres resté hors du cadre. */
+        if (!fini && session === S.session && S.flux && !S.bascule && S.passes % 3 === 0) {
+          await souffler();
+          const g = imageZone(v, zoneVue(v), 1280, S.toileVue); S.toileVue = g.toile;
+          const lus = await S.lire(g.ctx.getImageData(0, 0, g.L, g.H), OPT_SIMPLE);
+          if (session === S.session) { S.source = 'image entière'; decider(lus.map(r => ({ texte: r.text, format: r.format, poids: poidsDirect(r.format) })), 'z'); }
+        }
+      }
+    }
+  } catch (e) {}
+  if (session === S.session) setTimeout(() => passeScan(session), 90);
+}
+/* Ouvre l'appareil photo arrière en haute définition. deviceId = caméra choisie par la personne, quand il y en a plusieurs. */
+async function ouvrirCamera(session, deviceId) {
+  const taille = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+  let flux = null;
+  if (deviceId) { try { flux = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...taille, deviceId: { exact: deviceId } } }); } catch (e) { ecrireReglage('inventaire-camera', ''); } }
+  if (!flux) flux = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...taille, facingMode: { ideal: 'environment' } } });
+  if (session !== S.session) { flux.getTracks().forEach(t => t.stop()); return false; }
+  S.flux = flux; S.piste = flux.getVideoTracks()[0];
+  S.piste.addEventListener('ended', () => { if (S.piste && S.piste.readyState === 'ended' && $('dlgScan').open) infoScan('La caméra s\'est arrêtée. Fermez puis rouvrez le scan.'); });
+  const v = $('scanVideo'); v.srcObject = flux;
+  await v.play().catch(() => {});
+  reglerCamera();
+  return true;
+}
+/* Mise au point continue, lampe et zoom, quand l'appareil photo les propose. */
+function reglerCamera() {
+  let cap = {};
+  try { cap = S.piste.getCapabilities ? S.piste.getCapabilities() : {}; } catch (e) {}
+  if (cap.focusMode && cap.focusMode.includes && cap.focusMode.includes('continuous')) S.piste.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  S.lampe = false; $('scanLampe').hidden = !cap.torch; $('scanLampe').setAttribute('aria-pressed', 'false'); $('scanLampe').textContent = 'Allumer la lampe';
+  S.zooms = cap.zoom && cap.zoom.max >= 1.5 ? [1, 1.5, 2, 3].filter(z => z >= (cap.zoom.min || 1) && z <= cap.zoom.max) : [];
+  $('scanZoom').hidden = S.zooms.length < 2;
+  const voulu = Number(lireReglage('inventaire-zoom', '1')) || 1;
+  reglerZoom(S.zooms.includes(voulu) ? voulu : 1);
+}
+function reglerZoom(z) {
+  S.zoom = z; $('scanZoom').textContent = 'Zoom ×' + String(z).replace('.', ',');
+  if (S.piste && S.zooms.length > 1) S.piste.applyConstraints({ advanced: [{ zoom: z }] }).catch(() => {});
+}
+/* Téléphones à plusieurs appareils photo au dos : un bouton permet d'en changer (certains font mal la mise au point de près). */
+async function listerCameras() {
+  try {
+    const toutes = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId);
+    const dos = toutes.filter(d => /back|rear|arri[èe]re|environment/i.test(d.label));
+    S.cameras = (dos.length ? dos : toutes).map(d => d.deviceId);
+  } catch (e) { S.cameras = []; }
+  const actuelle = S.piste && S.piste.getSettings ? S.piste.getSettings().deviceId : '', n = S.cameras.indexOf(actuelle);
+  $('scanCamera').hidden = S.cameras.length < 2;
+  $('scanCamera').textContent = 'Caméra ' + (n < 0 ? 1 : n + 1) + '/' + S.cameras.length;
+}
+$('scanCamera').addEventListener('click', async () => {
+  if (S.bascule || S.cameras.length < 2) return;
+  const session = S.session, actuelle = S.piste && S.piste.getSettings ? S.piste.getSettings().deviceId : '';
+  const suivante = S.cameras[(S.cameras.indexOf(actuelle) + 1) % S.cameras.length];
+  S.bascule = true; $('scanCamera').disabled = true;
+  try {
+    arreterCamera();
+    ecrireReglage('inventaire-camera', suivante);
+    if (await ouvrirCamera(session, suivante)) await listerCameras();
+  } catch (e) { if (session === S.session) infoScan('Cette caméra ne s\'ouvre pas. Fermez puis rouvrez le scan.'); }
+  finally { S.bascule = false; $('scanCamera').disabled = false; }
+});
+$('scanZoom').addEventListener('click', () => { const z = S.zooms[(S.zooms.indexOf(S.zoom) + 1) % S.zooms.length] || 1; reglerZoom(z); ecrireReglage('inventaire-zoom', String(z)); });
+$('scanLampe').addEventListener('click', () => {
+  if (!S.piste) return;
+  const voulu = !S.lampe;
+  S.piste.applyConstraints({ advanced: [{ torch: voulu }] }).then(() => {
+    S.lampe = voulu; $('scanLampe').setAttribute('aria-pressed', String(voulu)); $('scanLampe').textContent = voulu ? 'Éteindre la lampe' : 'Allumer la lampe';
+  }).catch(() => infoScan('La lampe ne s\'allume pas sur cet appareil.'));
+});
+$('btnScan').addEventListener('click', async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { dire('Ce navigateur ne donne pas accès à l\'appareil photo.'); return; }
+  const session = ++S.session;
+  S.poids.clear(); S.comptes.clear(); S.vus = new Map(); S.passes = 0; S.natifEchecs = 0; S.source = ''; S.bascule = false; S.conseil = false; S.debut = performance.now();
+  infoScan(AIDE_SCAN); $('scanLampe').hidden = $('scanZoom').hidden = $('scanCamera').hidden = true;
+  $('dlgScan').showModal();
+  const lecteurs = Promise.all([preparerZxing(), preparerNatif()]);
+  try {
+    if (!await ouvrirCamera(session, lireReglage('inventaire-camera', ''))) return;
+    listerCameras();
+  } catch (e) {
+    if (session === S.session) infoScan('L\'appareil photo n\'est pas accessible. Autorisez la caméra pour ce site dans le navigateur, puis réessayez.');
+    return;
+  }
+  S.lire = (await lecteurs)[0];
+  if (session !== S.session) return;
+  if (!S.lire && !S.natif) { infoScan('Le lecteur de codes-barres n\'a pas pu être chargé. Vérifiez la connexion internet, puis rechargez la page. « Lire le texte » reste utilisable.'); return; }
+  passeScan(session);
+});
+/* Lecture du texte imprimé (code sous le code-barres, référence du fabricant) par reconnaissance de caractères.
+   L'image est figée au moment de l'appui. Réglages choisis d'après des essais sur des photos réelles (une de nos étiquettes, une boîte Toyota) :
+   1. le cadre, bien adouci : c'est ce qui lit le mieux une référence de fabricant ;
+   2. le cadre, cinq fois, à des tailles et nettetés différentes : les lectures votent pour le code de l'étiquette (voir codeElu) ;
+   3. si rien n'en sort, toute l'image visible, pour une référence ou des mots connus. */
+const PASSE_REFERENCE = [972, 2], PASSES_CODE = [[972, 0], [680, 0], [820, 0], [972, 1.2], [486, 0]];   /* [largeur de l'image lue, flou] */
+/* Image en gris, réduite à la largeur voulue et éventuellement adoucie. */
+function imagePourTexte(source, largeur, flou) {
+  const L = Math.round(Math.min(largeur, source.width * 1.5)), H = Math.max(8, Math.round(source.height * L / source.width)), t = document.createElement('canvas');
+  t.width = L; t.height = H;
+  const ctx = t.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, L, H);
+  const img = ctx.getImageData(0, 0, L, H), d = img.data;
+  let gris = new Uint8Array(L * H);
+  for (let i = 0, k = 0; i < gris.length; i++, k += 4) gris[i] = (d[k] * 77 + d[k + 1] * 150 + d[k + 2] * 29) >> 8;
+  if (flou) gris = flouGris(gris, L, H, flou);
+  for (let i = 0, k = 0; i < gris.length; i++, k += 4) { d[k] = d[k + 1] = d[k + 2] = gris[i]; d[k + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+  return t;
+}
+async function preparerTexte() {
+  if (S.ocr) return;
+  infoScan('Préparation de la lecture de texte (au premier usage, quelques mégaoctets à télécharger)…');
+  await chargerScript(OCR_SCRIPT);
+  S.ocr = await Tesseract.createWorker('eng', 1, OCR_FICHIERS);
+}
+/* Rend { type: 'code', codes } | { type: 'reference', r } | { type: 'incertain', codes } | { type: 'mots', mots } | { type: 'rien' }, avec lu = le texte lu,
+   ou null si le scan a été fermé entre-temps (encore() rend alors false). */
+async function analyserTexte(cadre, vue, encore) {
+  const idx = indexCourant(), voix = new Map();
+  let ref = null, lu = '';
+  const lire = async (image, largeur, flou, mode) => {
+    await S.ocr.setParameters({ tessedit_pageseg_mode: mode });
+    const d = (await S.ocr.recognize(imagePourTexte(image, largeur, flou))).data, t = (d.text || '').replace(/\s+/g, ' ').trim();
+    if (t.length > lu.length) lu = t;
+    return d;
+  };
+  const noter = (r, vote) => {
+    if (r.motif === 'code') { if (vote) for (const c of r.codes) voix.set(c, (voix.get(c) || 0) + 1); }
+    else if (r.codes.length && (!ref || (r.exact && !ref.exact))) ref = r;
+  };
+  let d = await lire(cadre, PASSE_REFERENCE[0], PASSE_REFERENCE[1], Tesseract.PSM.SINGLE_BLOCK);
+  if (!encore()) return null;
+  noter(reconnaitre(d.text || '', idx, true), false);
+  if (ref && ref.exact) return { type: 'reference', r: ref, lu };
+  for (const [largeur, flou] of PASSES_CODE) {
+    d = await lire(cadre, largeur, flou, Tesseract.PSM.SINGLE_BLOCK);
+    if (!encore()) return null;
+    noter(reconnaitre(d.text || '', idx, true), true);
+    const max = Math.max(0, ...voix.values()), restant = PASSES_CODE.length - 1 - PASSES_CODE.findIndex(x => x[0] === largeur && x[1] === flou);
+    if (voix.size === 1 && max >= 3) break;      /* trois lectures d'accord, aucune contraire */
+    if (max + restant < 3) break;                /* trois voix ne sont plus possibles */
+    if (!voix.size && ref && ref.exact) break;
+  }
+  const elu = codeElu(voix);
+  if (elu) return { type: 'code', codes: [elu], lu };
+  if (ref && ref.exact) return { type: 'reference', r: ref, lu };
+  if (voix.size) return { type: 'incertain', codes: [...voix.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]), lu };
+  d = await lire(vue, 1200, 0, Tesseract.PSM.SINGLE_BLOCK);
+  if (!encore()) return null;
+  noter(reconnaitre(d.text || '', idx, true), false);
+  if (ref) return { type: 'reference', r: ref, lu };
+  d = await lire(vue, 1200, 0, Tesseract.PSM.AUTO);
+  if (!encore()) return null;
+  noter(reconnaitre(d.text || '', idx, true), false);
+  if (ref) return { type: 'reference', r: ref, lu };
+  const mots = motsConnus((d.words || []).filter(m => m.confidence >= 70).map(m => m.text).join(' '), idx);
+  return mots.length ? { type: 'mots', mots, lu } : { type: 'rien', lu };
+}
+async function lireTexte() {
+  const v = $('scanVideo'), session = S.session;
+  if (S.ocrEnCours) return;
+  if (!S.flux || !v.videoWidth) { infoScan('La caméra n\'est pas encore prête.'); return; }
+  S.ocrEnCours = true; $('scanTexte').disabled = true;
+  try {
+    const cadre = imageZone(v, zoneViseur(v), 1100).toile, vue = imageZone(v, zoneVue(v), 1200).toile;
+    await preparerTexte();
+    if (session !== S.session) return;
+    infoScan('Lecture du texte en cours…');
+    const t = await analyserTexte(cadre, vue, () => session === S.session);
+    if (!t) return;
+    if (t.type === 'code') montrerProposes({ codes: t.codes, motif: 'code', exact: true }, 'Texte lu', true);
+    else if (t.type === 'reference') montrerProposes(t.r, 'Texte lu', !t.r.exact);
+    else if (t.type === 'mots') {
       fermerScan();
-      E.filtres = { ...FILTRES_DEPART, texte: r.mots.join(' ') };
+      E.filtres = { ...FILTRES_DEPART, texte: t.mots.join(' ') };
       if (location.hash !== '#saisie') location.hash = 'saisie';
       appliquerFiltres();
-      dire('Mots lus : ' + r.mots.join(' ') + '. ' + E.vue.length + ' article' + (E.vue.length > 1 ? 's' : '') + ' : complétez la recherche si besoin.');
+      dire('Mots lus : ' + t.mots.join(' ') + '. ' + E.vue.length + ' article' + (E.vue.length > 1 ? 's' : '') + ' : complétez la recherche si besoin.');
       setTimeout(() => $('fTexte').focus(), 250);
     }
-    else $('scanInfo').textContent = (texte ? 'Texte lu : « ' + texte.slice(0, 90) + ' ». ' : 'Aucun texte lisible. ') + 'Aucun article reconnu : rapprochez le téléphone du texte, éclairez bien, puis réessayez.';
-  } catch (e) { ocr = null; $('scanInfo').textContent = 'La lecture de texte a échoué. Vérifiez la connexion internet puis réessayez.'; }
-  finally { ocrEnCours = false; $('scanTexte').disabled = false; }
+    else if (t.type === 'incertain') infoScan('Lecture incertaine (' + t.codes.slice(0, 2).join(' ou ') + ' ?) : aucun article n\'est ouvert. Réessayez bien net, ou fermez et tapez les chiffres du code dans la recherche.');
+    else infoScan((t.lu ? 'Texte lu : « ' + t.lu.slice(0, 90) + ' ». ' : 'Aucun texte lisible. ') + 'Aucun article reconnu : cadrez de plus près la ligne du code ou de la référence, éclairez bien, puis réessayez.');
+  } catch (e) { S.ocr = null; if (session === S.session) infoScan('La lecture de texte a échoué. Vérifiez la connexion internet puis réessayez.'); }
+  finally { S.ocrEnCours = false; $('scanTexte').disabled = false; }
 }
-$('btnScan').addEventListener('click', async () => {
-  if (!window.Html5Qrcode) { dire('Le lecteur de codes-barres n\'a pas pu être chargé. Vérifiez la connexion puis rechargez la page.'); return; }
-  $('scanInfo').textContent = 'Visez un code-barres : il est lu tout seul. Sinon, cadrez de près la référence imprimée et touchez « Lire la référence imprimée ».';
-  $('dlgScan').showModal();
-  try {
-    lecteur = new Html5Qrcode('lecteur');
-    await lecteur.start({ facingMode: 'environment' }, { fps: 10, qrbox: (l, h) => ({ width: Math.round(Math.min(l, 420) * 0.85), height: Math.round(Math.min(h, 300) * 0.5) }) }, lectureScan, () => {});
-  } catch (e) {
-    lecteur = null;
-    $('scanInfo').textContent = 'L\'appareil photo n\'est pas accessible. Autorisez la caméra pour ce site dans le navigateur, puis réessayez.';
-  }
-});
 $('scanFermer').addEventListener('click', fermerScan);
 $('scanTexte').addEventListener('click', lireTexte);
 $('dlgScan').addEventListener('cancel', ev => { ev.preventDefault(); fermerScan(); });
 
 /* ---------- Sauvegarde et restauration ---------- */
-const lireReglage = (c, defaut) => { try { return localStorage.getItem(c) ?? defaut; } catch (e) { return defaut; } };
-const ecrireReglage = (c, v) => { try { localStorage.setItem(c, v); } catch (e) {} };
 const jourLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 function telecharger(nom, contenu, type) {
   const a = el('a', { href: URL.createObjectURL(new Blob([contenu], { type })), download: nom });
