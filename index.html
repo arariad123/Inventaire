@@ -312,7 +312,7 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 
 <dialog id="dlgScan">
   <h2>Scanner un code-barres</h2>
-  <p class="doux" id="scanInfo">Placez le code-barres de la pièce dans le cadre.</p>
+  <p class="doux" id="scanInfo">Placez le code-barres de l'étiquette blanche (code P…) dans le cadre.</p>
   <div id="lecteur"></div>
   <div class="pied"><button class="btn" type="button" id="scanFermer">Fermer</button></div>
 </dialog>
@@ -990,13 +990,23 @@ function codeScanne(texte) {
   else if (!E.vue.length) dire('Code lu : ' + texte + '. Aucun article ne porte ce code ou cette référence.');
   else dire('Code lu : ' + texte + '. ' + E.vue.length + ' articles correspondent.');
 }
+/* Un code inconnu (par exemple le code-barres du fabricant sur la même boîte) ne ferme pas la caméra : on continue à viser. */
+function lectureScan(texte) {
+  const t = String(texte).trim();
+  if (!t) return;
+  if (!E.articles.some(a => passe(a, { ...FILTRES_DEPART, texte: t }))) {
+    $('scanInfo').textContent = 'Code lu : ' + t + ' : inconnu dans l\'inventaire. Visez le code-barres de l\'étiquette blanche (celle qui porte le code P…).';
+    return;
+  }
+  codeScanne(t);
+}
 $('btnScan').addEventListener('click', async () => {
   if (!window.Html5Qrcode) { dire('Le lecteur de codes-barres n\'a pas pu être chargé. Vérifiez la connexion puis rechargez la page.'); return; }
-  $('scanInfo').textContent = 'Placez le code-barres de la pièce dans le cadre.';
+  $('scanInfo').textContent = 'Placez le code-barres de l\'étiquette blanche (code P…) dans le cadre.';
   $('dlgScan').showModal();
   try {
     lecteur = new Html5Qrcode('lecteur');
-    await lecteur.start({ facingMode: 'environment' }, { fps: 10, qrbox: (l, h) => ({ width: Math.round(Math.min(l, 420) * 0.85), height: Math.round(Math.min(h, 300) * 0.5) }) }, codeScanne, () => {});
+    await lecteur.start({ facingMode: 'environment' }, { fps: 10, qrbox: (l, h) => ({ width: Math.round(Math.min(l, 420) * 0.85), height: Math.round(Math.min(h, 300) * 0.5) }) }, lectureScan, () => {});
   } catch (e) {
     lecteur = null;
     $('scanInfo').textContent = 'L\'appareil photo n\'est pas accessible. Autorisez la caméra pour ce site dans le navigateur, puis réessayez.';
