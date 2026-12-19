@@ -99,12 +99,15 @@ button{cursor:pointer}
 .filtres label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--doux);min-width:0}
 .filtres input,.filtres select{border:1px solid var(--trait);background:var(--carte);border-radius:6px;padding:7px 9px;width:100%;min-width:0}
 .btn-filtres{display:none}
+#lecteur{width:100%;min-height:220px;background:#000;border-radius:8px;overflow:hidden}
+#lecteur video{width:100%!important}
 @media (max-width:1000px){
   .filtres{grid-template-columns:1fr 1fr;position:sticky;top:0;z-index:3;background:var(--fond);padding:8px 0;margin:-8px 0}
   .filtres label:first-child{grid-column:1/-1;font-size:13px}
   .filtres input,.filtres select{font-size:17px;padding:12px 12px;min-height:50px}
   #fTexte{font-size:19px;min-height:56px;border-width:2px;border-color:var(--accent)}
   .btn-filtres{display:block;min-height:46px;font-size:16px}
+  .btn-scan{grid-column:1/-1;min-height:54px;font-size:18px}
   #btnEffacer{min-height:46px;font-size:16px}
   .filtres.replie label:not(:first-child){display:none}
 }
@@ -183,6 +186,7 @@ tr.non .qte{border-color:var(--accent)}
         <option value="comptes">Tous les comptés</option>
       </select>
     </label>
+    <button class="btn principal btn-scan" type="button" id="btnScan">Scanner un code-barres</button>
     <button class="btn btn-filtres" type="button" id="btnFiltres" aria-expanded="false">Plus de filtres</button>
     <button class="btn" type="button" id="btnEffacer">Effacer les filtres</button>
   </div>
@@ -272,6 +276,19 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 .message{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--texte);color:var(--fond);padding:9px 14px;border-radius:8px;font-size:14px;max-width:calc(100vw - 32px);z-index:5}
 </style>
 <section id="vue-imports" hidden>
+  <div class="bloc" id="blocSauvegarde">
+    <h2>Sauvegarde</h2>
+    <div class="cadre" style="padding:12px;display:flex;flex-direction:column;gap:10px">
+      <label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="checkbox" id="sauvAuto"> Sauvegarde automatique chaque jour sur cet ordinateur, à partir de
+        <input type="time" id="sauvHeure" value="17:00" class="champ" style="width:auto"></label>
+      <p class="doux" style="margin:0;max-width:75ch">Deux fichiers sont téléchargés dans le dossier Téléchargements : le rapport Excel et un fichier de sauvegarde (.json) qui permet de tout restaurer. Cette page doit rester ouverte sur cet ordinateur à l'heure choisie. <span id="sauvDerniere"></span></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn principal" type="button" id="btnSauver">Sauvegarder maintenant</button>
+        <button class="btn" type="button" id="btnRestaurer">Restaurer une sauvegarde</button>
+        <input type="file" id="fichierSauv" accept=".json,application/json" hidden>
+      </div>
+    </div>
+  </div>
   <div class="depot" id="depot">
     <p><strong>Déposez ici le fichier Excel du stock logiciel</strong> (colonnes Code, Référence, Désignation, PMP, BCS) ou le fichier des familles.</p>
     <p class="doux">Vous pouvez réimporter le stock autant de fois que nécessaire. Les articles déjà comptés ne sont pas touchés : leur quantité physique et leur écart restent tels quels. Pour les articles non encore comptés, chaque quantité qui a changé est signalée.</p>
@@ -293,6 +310,12 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
   </div>
 </section>
 
+<dialog id="dlgScan">
+  <h2>Scanner un code-barres</h2>
+  <p class="doux" id="scanInfo">Placez le code-barres de la pièce dans le cadre.</p>
+  <div id="lecteur"></div>
+  <div class="pied"><button class="btn" type="button" id="scanFermer">Fermer</button></div>
+</dialog>
 <dialog id="dlg">
   <h2 id="dlgTitre"></h2>
   <div id="dlgCorps"></div>
@@ -307,6 +330,7 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="config.js"></script>
 
 <script id="logique">
@@ -450,6 +474,7 @@ function magasinFirebase(url) {
     },
     ecrireMeta: (id, meta) => ex(id).child('meta').set(meta),
     ecrireSaisie: (id, code, v) => v ? ex(id).child('saisies').child(cle(code)).set(v) : ex(id).child('saisies').child(cle(code)).remove(),
+    ecrireSaisies: (id, saisies) => ex(id).child('saisies').set(coder(saisies)),
     ecrireFamille: diff => racine.child('famille').update(coder(diff))
   };
 }
@@ -475,6 +500,7 @@ function magasinLocal() {
     async ecrireStock(id, stock, avance) { ex(id).stock = copie(stock); garder('stock/' + id); if (avance) avance(1, 1); },
     async ecrireMeta(id, meta) { ex(id).meta = copie(meta); garder('meta/' + id); },
     async ecrireSaisie(id, code, v) { if (v) ex(id).saisies[code] = v; else delete ex(id).saisies[code]; garder('saisies/' + id); },
+    async ecrireSaisies(id, saisies) { ex(id).saisies = copie(saisies) || {}; garder('saisies/' + id); },
     async ecrireFamille(diff) { Object.assign(d.famille, diff); garder('famille'); }
   };
 }
@@ -518,10 +544,10 @@ function recalculer() {
   E.articles = Object.keys(E.stock).map(code => {
     const it = E.stock[code];
     let f = E.fiches.get(code);
-    if (!f) { f = infosFamille(code); f.cle = norm([code, it.r, it.d, f.marque, f.cat, f.fam].join(' ')); E.fiches.set(code, f); }
+    if (!f) { f = infosFamille(code); f.cle = norm([code, it.r, it.d, f.marque, f.cat, f.fam].join(' ')); f.nue = norm(code + ' ' + it.r).replace(/[^A-Z0-9 ]/g, ''); E.fiches.set(code, f); }
     const e = etat(it, E.saisies[code]);
     /* Stock logiciel nul et rien de compté : l'article n'est pas à inventorier, sauf si on le trouve et qu'on saisit une quantité. */
-    return { code, it, fam: f.fam, marque: f.marque, cat: f.cat, unite: f.unite, cle: f.cle, e, nul: !e.compte && !e.signal && it.b === 0 };
+    return { code, it, fam: f.fam, marque: f.marque, cat: f.cat, unite: f.unite, cle: f.cle, nue: f.nue, e, nul: !e.compte && !e.signal && it.b === 0 };
   }).sort((a, b) => a.it.o - b.it.o);
   E.perimetre = E.articles.filter(a => !a.nul);
 }
@@ -538,7 +564,14 @@ function passe(a, f) {
   if (f.etat === 'ecart' && !(a.e.compte && a.e.ecart !== 0)) return false;
   if (f.etat === 'juste' && !(a.e.compte && a.e.ecart === 0)) return false;
   if (f.etat === 'signal' && !a.e.signal) return false;
-  if (f.texte) { for (const mot of norm(f.texte).split(/\s+/)) if (mot && !a.cle.includes(mot)) return false; }
+  if (f.texte) {
+    for (const mot of norm(f.texte).split(/\s+/)) {
+      if (!mot || a.cle.includes(mot)) continue;
+      /* Même code écrit sans tirets ni points, comme sur un code-barres. */
+      const nu = mot.replace(/[^A-Z0-9]/g, '');
+      if (!(nu.length >= 4 && a.nue.replace(/ /g, '').includes(nu))) return false;
+    }
+  }
   return true;
 }
 
@@ -797,6 +830,7 @@ $('btnCopier').addEventListener('click', async () => {
 
 /* ---------- Imports et alertes ---------- */
 function afficherImports() {
+  majSauvegarde();
   const sig = E.articles.filter(a => a.e.signal);
   $('iSigNb').textContent = fmtQ(sig.length) + ' article' + (sig.length > 1 ? 's' : '');
   mettre($('tabSig').tBodies[0], sig.map(a => el('tr', {}, el('td', { class: 'mono', text: a.code }), el('td', { text: a.it.d }), el('td', { text: a.fam }),
@@ -940,6 +974,102 @@ function demarrer() {
   magasin.liste(v => { E.liste = v; E.listePrete = true; clearTimeout(attente); majExercices(); });
   magasin.famille(v => { E.famSurcharge = v; E.fiches.clear(); toutMettreAJour(true); });
 }
+/* ---------- Scan d'un code-barres avec l'appareil photo ---------- */
+let lecteur = null;
+async function fermerScan() {
+  const l = lecteur; lecteur = null;
+  if (l) { try { await l.stop(); } catch (e) {} try { l.clear(); } catch (e) {} }
+  if ($('dlgScan').open) $('dlgScan').close();
+}
+function codeScanne(texte) {
+  fermerScan();
+  E.filtres = { ...FILTRES_DEPART, texte: String(texte).trim() };
+  if (location.hash !== '#saisie') location.hash = 'saisie';
+  appliquerFiltres();
+  if (E.vue.length === 1) { const code = E.vue[0].code; setTimeout(() => { const champ = $('q-' + code); if (champ) { champ.focus(); champ.select(); } }, 250); dire('Article trouvé : ' + E.vue[0].it.d); }
+  else if (!E.vue.length) dire('Code lu : ' + texte + '. Aucun article ne porte ce code ou cette référence.');
+  else dire('Code lu : ' + texte + '. ' + E.vue.length + ' articles correspondent.');
+}
+$('btnScan').addEventListener('click', async () => {
+  if (!window.Html5Qrcode) { dire('Le lecteur de codes-barres n\'a pas pu être chargé. Vérifiez la connexion puis rechargez la page.'); return; }
+  $('scanInfo').textContent = 'Placez le code-barres de la pièce dans le cadre.';
+  $('dlgScan').showModal();
+  try {
+    lecteur = new Html5Qrcode('lecteur');
+    await lecteur.start({ facingMode: 'environment' }, { fps: 10, qrbox: (l, h) => ({ width: Math.round(Math.min(l, 420) * 0.85), height: Math.round(Math.min(h, 300) * 0.5) }) }, codeScanne, () => {});
+  } catch (e) {
+    lecteur = null;
+    $('scanInfo').textContent = 'L\'appareil photo n\'est pas accessible. Autorisez la caméra pour ce site dans le navigateur, puis réessayez.';
+  }
+});
+$('scanFermer').addEventListener('click', fermerScan);
+$('dlgScan').addEventListener('cancel', ev => { ev.preventDefault(); fermerScan(); });
+
+/* ---------- Sauvegarde et restauration ---------- */
+const lireReglage = (c, defaut) => { try { return localStorage.getItem(c) ?? defaut; } catch (e) { return defaut; } };
+const ecrireReglage = (c, v) => { try { localStorage.setItem(c, v); } catch (e) {} };
+const jourLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function telecharger(nom, contenu, type) {
+  const a = el('a', { href: URL.createObjectURL(new Blob([contenu], { type })), download: nom });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function majSauvegarde() {
+  const d = lireReglage('inventaire-sauv-date-' + (E.ex || ''), '');
+  $('sauvDerniere').textContent = d ? 'Dernière sauvegarde depuis cet ordinateur : ' + d.split('-').reverse().join('/') + '.' : 'Aucune sauvegarde faite depuis cet ordinateur pour cet exercice.';
+}
+function sauvegarder(auto) {
+  if (!E.ex || !(E.pret.stock && E.pret.saisies && E.pret.meta)) { if (!auto) dire('Les données ne sont pas encore chargées.'); return false; }
+  if (!Object.keys(E.stock).length) { if (!auto) dire('Rien à sauvegarder : aucun stock importé.'); return false; }
+  const base = 'Sauvegarde_inventaire_' + (nomExercice() || 'x').replace(/[^A-Za-z0-9]+/g, '_') + '_' + jourLocal() + '_' + new Date().toTimeString().slice(0, 5).replace(':', 'h');
+  telecharger(base + '.json', JSON.stringify({ type: 'sauvegarde-inventaire', version: 1, exercice: E.ex, nom: nomExercice(), date: Date.now(), meta: E.meta, stock: E.stock, saisies: E.saisies }), 'application/json');
+  const famille = E.rFam; E.rFam = '';
+  try {
+    const wb = XLSX.utils.book_new();
+    for (const [nom, lignes] of feuillesRapport()) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(lignes), nom);
+    setTimeout(() => XLSX.writeFile(wb, base + '.xlsx'), 800);
+  } catch (e) {} finally { E.rFam = famille; }
+  ecrireReglage('inventaire-sauv-date-' + E.ex, jourLocal());
+  majSauvegarde();
+  dire('Sauvegarde téléchargée' + (auto ? ' automatiquement' : '') + ' : ' + Object.values(E.saisies).filter(x => x && x.q != null).length + ' quantités saisies.');
+  return true;
+}
+function sauvegardeAuto() {
+  if (lireReglage('inventaire-sauv-auto', '') !== '1' || !E.ex) return;
+  if (lireReglage('inventaire-sauv-date-' + E.ex, '') === jourLocal()) return;
+  if (new Date().toTimeString().slice(0, 5) < lireReglage('inventaire-sauv-heure', '17:00')) return;
+  sauvegarder(true);
+}
+$('sauvAuto').checked = lireReglage('inventaire-sauv-auto', '') === '1';
+$('sauvHeure').value = lireReglage('inventaire-sauv-heure', '17:00');
+$('sauvAuto').addEventListener('change', () => { ecrireReglage('inventaire-sauv-auto', $('sauvAuto').checked ? '1' : ''); if ($('sauvAuto').checked) dire('Sauvegarde automatique activée sur cet ordinateur. Si le navigateur demande d\'autoriser plusieurs téléchargements, acceptez.'); });
+$('sauvHeure').addEventListener('change', () => ecrireReglage('inventaire-sauv-heure', $('sauvHeure').value || '17:00'));
+$('btnSauver').addEventListener('click', () => sauvegarder(false));
+setInterval(sauvegardeAuto, 60000);
+$('btnRestaurer').addEventListener('click', () => $('fichierSauv').click());
+$('fichierSauv').addEventListener('change', async () => {
+  const f = $('fichierSauv').files[0]; $('fichierSauv').value = '';
+  if (!f) return;
+  try {
+    const s = JSON.parse(await f.text());
+    if (!s || s.type !== 'sauvegarde-inventaire' || !s.stock || typeof s.stock !== 'object') { await signaler('Fichier non reconnu', 'Ce fichier n\'est pas une sauvegarde de l\'inventaire (fichier .json produit par « Sauvegarder maintenant »).'); return; }
+    if (!E.ex || !(E.pret.stock && E.pret.saisies && E.pret.meta)) { dire('Les données ne sont pas encore chargées.'); return; }
+    const saisies = s.saisies || {}, nbS = Object.values(saisies).filter(x => x && x.q != null).length, nbActuel = Object.values(E.saisies).filter(x => x && x.q != null).length;
+    const ok = await demander('Restaurer une sauvegarde', [el('ul', {},
+      el('li', { text: 'Sauvegarde de l\'exercice ' + (s.nom || s.exercice) + ' du ' + fmtDate(s.date) }),
+      el('li', { text: fmtQ(Object.keys(s.stock).length) + ' articles et ' + fmtQ(nbS) + ' quantités saisies dans la sauvegarde' }),
+      el('li', { text: 'Exercice ouvert : ' + nomExercice() + ', avec ' + fmtQ(nbActuel) + ' quantités saisies actuellement' })),
+      el('p', {}, el('strong', { text: 'Le stock et toutes les quantités saisies de l\'exercice ' + nomExercice() + ' seront remplacés par ceux de la sauvegarde. Ce qui a été saisi depuis sera perdu.' }))], 'Remplacer par la sauvegarde');
+    if (!ok) return;
+    const exo = E.ex;
+    bandeau('Restauration en cours, ne fermez pas la page…');
+    await E.magasin.ecrireStock(exo, s.stock, (fait, total) => bandeau('Restauration en cours : ' + fmtQ(fait) + ' / ' + fmtQ(total) + ' articles…'));
+    await E.magasin.ecrireSaisies(exo, saisies);
+    if (s.meta) await E.magasin.ecrireMeta(exo, s.meta);
+    bandeau('');
+    dire('Sauvegarde restaurée : ' + fmtQ(nbS) + ' quantités saisies.');
+  } catch (e) { bandeau(''); await signaler('La restauration a échoué', 'Vérifiez le fichier et la connexion, puis recommencez.', e); }
+});
+
 demarrer();
 </script>
 </body>
