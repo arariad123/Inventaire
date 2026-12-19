@@ -186,7 +186,7 @@ tr.non .qte{border-color:var(--accent)}
         <option value="comptes">Tous les comptés</option>
       </select>
     </label>
-    <button class="btn principal btn-scan" type="button" id="btnScan">Scanner un code-barres</button>
+    <button class="btn principal btn-scan" type="button" id="btnScan">Scanner une pièce</button>
     <button class="btn btn-filtres" type="button" id="btnFiltres" aria-expanded="false">Plus de filtres</button>
     <button class="btn" type="button" id="btnEffacer">Effacer les filtres</button>
   </div>
@@ -311,10 +311,10 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 </section>
 
 <dialog id="dlgScan">
-  <h2>Scanner un code-barres</h2>
-  <p class="doux" id="scanInfo">Placez le code-barres de l'étiquette blanche (code P…) dans le cadre.</p>
+  <h2>Scanner une pièce</h2>
+  <p class="doux" id="scanInfo">Visez un code-barres : il est lu tout seul. Sinon, cadrez la référence ou le nom du produit et touchez « Lire le texte ».</p>
   <div id="lecteur"></div>
-  <div class="pied"><button class="btn" type="button" id="scanFermer">Fermer</button></div>
+  <div class="pied"><button class="btn" type="button" id="scanFermer">Fermer</button><button class="btn principal" type="button" id="scanTexte">Lire le texte (référence ou nom)</button></div>
 </dialog>
 <dialog id="dlg">
   <h2 id="dlgTitre"></h2>
@@ -331,6 +331,7 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script src="config.js"></script>
 
 <script id="logique">
@@ -437,7 +438,37 @@ function parFamille(articles) {
   }
   return [...m.values()].sort((x, y) => y.n - x.n);
 }
-if (typeof module !== 'undefined') module.exports = { norm, nombre, calculer, termes, trace, lireLignes, comparer, etat, parFamille };
+/* Retrouve des articles dans un texte lu par la caméra. articles = [{code, ref, des}].
+   Ordre : code interne (P012262), puis référence fabricant, puis mots du nom du produit. */
+function reconnaitre(texte, articles) {
+  const brut = norm(texte), nu = x => norm(x).replace(/[^A-Z0-9]/g, '');
+  const connus = new Set(articles.map(a => a.code)), codes = [];
+  for (const m of brut.match(/P[O0-9]{6}(?![A-Z0-9])/g) || []) { const c = m.replace(/O/g, '0'); if (connus.has(c) && !codes.includes(c)) codes.push(c); }
+  if (codes.length) return { codes, motif: 'code' };
+  const jetons = [...new Set((brut.match(/[A-Z0-9][A-Z0-9\-\/.]{3,}/g) || []).map(nu).filter(j => j.length >= 5 && /\d/.test(j)))];
+  if (jetons.length) {
+    const exacts = [], proches = [], cites = [];
+    for (const a of articles) {
+      const r = nu(a.ref);
+      if (r && jetons.includes(r)) exacts.push(a.code);
+      else if (r.length >= 6 && jetons.some(j => j.length >= 6 && (r.includes(j) || j.includes(r)))) proches.push(a.code);
+      else if (jetons.some(j => j.length >= 8 && nu(a.des).includes(j))) cites.push(a.code);
+    }
+    const refs = [...exacts, ...(exacts.length ? [] : proches), ...cites].slice(0, 20);
+    if (refs.length) return { codes: refs, motif: 'reference' };
+  }
+  /* Mots du produit : « SW-40 » lu pour « 5W-40 », « 5W » + « 40 » recollés en « 5W40 ». */
+  const bruts = brut.replace(/\bSW(?=[\s\-]?\d)/g, '5W').split(/[^A-Z0-9]+/).filter(Boolean), mots = new Set();
+  bruts.forEach((m, i) => { if (m.length >= 2 && !/^\d$/.test(m)) mots.add(m); if (/^\d+W$/.test(m) && /^\d+$/.test(bruts[i + 1] || '')) mots.add(m + bruts[i + 1]); });
+  if (mots.size < 2) return { codes: [], motif: null };
+  const fiches = articles.map(a => ({ code: a.code, mots: new Set(norm(a.des + ' ' + a.ref).split(/[^A-Z0-9]+/)) }));
+  const poids = {};
+  for (const m of mots) { const n = fiches.reduce((t, f) => t + (f.mots.has(m) ? 1 : 0), 0); if (n) poids[m] = Math.log(1 + articles.length / n); }
+  const notes = fiches.map(f => { let note = 0, nb = 0; for (const m in poids) if (f.mots.has(m)) { note += poids[m]; nb++; } return { code: f.code, note, nb }; }).filter(x => x.nb >= 2).sort((x, y) => y.note - x.note);
+  if (!notes.length) return { codes: [], motif: null };
+  return { codes: notes.filter(x => x.note >= notes[0].note * 0.7).slice(0, 12).map(x => x.code), motif: 'mots' };
+}
+if (typeof module !== 'undefined') module.exports = { norm, nombre, calculer, termes, trace, reconnaitre, lireLignes, comparer, etat, parFamille };
 </script>
 
 <script>
@@ -507,7 +538,7 @@ function magasinLocal() {
 
 /* ---------- État de la page ---------- */
 const $ = id => document.getElementById(id);
-const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: '', nuls: false };
+const FILTRES_DEPART = { texte: '', fam: '', marque: '', cat: '', etat: '', nuls: false, codes: null };
 const E = {
   magasin: null, liste: {}, listePrete: false, ex: null, fermer: null,
   meta: null, famSurcharge: {}, catalogue: new Map(),
@@ -552,6 +583,7 @@ function recalculer() {
   E.perimetre = E.articles.filter(a => !a.nul);
 }
 function passe(a, f) {
+  if (f.codes) return f.codes.includes(a.code);
   if (f.fam && !norm(a.fam).includes(norm(f.fam))) return false;
   if (f.marque && !norm(a.marque).includes(norm(f.marque))) return false;
   if (f.cat && !norm(a.cat).includes(norm(f.cat))) return false;
@@ -657,6 +689,7 @@ function creerLigne(a) {
 }
 function afficherListe() {
   E.vue = E.articles.filter(a => passe(a, E.filtres));
+  if (E.filtres.codes) E.vue.sort((x, y) => E.filtres.codes.indexOf(x.code) - E.filtres.codes.indexOf(y.code));
   const visibles = E.vue.slice(0, E.limite);
   /* Articles à stock nul qui correspondent aux filtres mais restent masqués : proposer de les afficher. */
   const caches = !E.filtres.nuls && !E.filtres.texte && (E.filtres.fam || E.filtres.marque || E.filtres.cat) && (E.filtres.etat === 'atraiter' || E.filtres.etat === '')
@@ -664,7 +697,7 @@ function afficherListe() {
   $('btnNuls').hidden = !caches;
   $('btnNuls').textContent = 'Afficher aussi ' + fmtQ(caches) + ' article' + (caches > 1 ? 's' : '') + ' à stock nul';
   $('lignes').replaceChildren(...visibles.map(creerLigne));
-  $('compteur').textContent = E.articles.length ? fmtQ(E.vue.length) + ' article' + (E.vue.length > 1 ? 's' : '') + ' sur ' + fmtQ(E.perimetre.length) + ' à inventorier' + (E.vue.length > visibles.length ? ' · ' + visibles.length + ' affichés' : '') : '';
+  $('compteur').textContent = E.filtres.codes ? fmtQ(E.vue.length) + ' article' + (E.vue.length > 1 ? 's proposés' : ' trouvé') + ' d\'après la lecture de la caméra. « Effacer les filtres » pour revenir à la liste.' : E.articles.length ? fmtQ(E.vue.length) + ' article' + (E.vue.length > 1 ? 's' : '') + ' sur ' + fmtQ(E.perimetre.length) + ' à inventorier' + (E.vue.length > visibles.length ? ' · ' + visibles.length + ' affichés' : '') : '';
   $('zonePlus').hidden = E.vue.length <= visibles.length;
   const vide = $('videSaisie');
   vide.hidden = E.vue.length > 0;
@@ -748,7 +781,7 @@ function appliquerFiltres() {
   majTuiles(); afficherListe();
 }
 let minuterieTexte;
-$('fTexte').addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres.texte = $('fTexte').value; E.limite = 150; majTuiles(); afficherListe(); }, 180); });
+$('fTexte').addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres.texte = $('fTexte').value; E.filtres.codes = null; E.limite = 150; majTuiles(); afficherListe(); }, 180); });
 for (const [id, c] of [['fFam', 'fam'], ['fMarque', 'marque'], ['fCat', 'cat']]) $(id).addEventListener('input', () => { clearTimeout(minuterieTexte); minuterieTexte = setTimeout(() => { E.filtres[c] = $(id).value.trim(); E.filtres.nuls = false; E.limite = 150; majTuiles(); afficherListe(); }, 180); });
 $('fEtat').addEventListener('change', () => { E.filtres.etat = $('fEtat').value; appliquerFiltres(); });
 $('btnEffacer').addEventListener('click', () => { E.filtres = { ...FILTRES_DEPART }; appliquerFiltres(); });
@@ -994,15 +1027,53 @@ function codeScanne(texte) {
 function lectureScan(texte) {
   const t = String(texte).trim();
   if (!t) return;
-  if (!E.articles.some(a => passe(a, { ...FILTRES_DEPART, texte: t }))) {
-    $('scanInfo').textContent = 'Code lu : ' + t + ' : inconnu dans l\'inventaire. Visez le code-barres de l\'étiquette blanche (celle qui porte le code P…).';
-    return;
-  }
-  codeScanne(t);
+  if (E.articles.some(a => passe(a, { ...FILTRES_DEPART, texte: t }))) { codeScanne(t); return; }
+  const r = reconnaitre(t, fichesLecture());
+  if (r.codes.length && r.motif !== 'mots') { montrerProposes(r, 'Code-barres ' + t); return; }
+  $('scanInfo').textContent = 'Code lu : ' + t + ' : inconnu dans l\'inventaire. Visez un autre code-barres de la boîte, ou touchez « Lire le texte ».';
+}
+const fichesLecture = () => E.articles.map(a => ({ code: a.code, ref: a.it.r, des: a.it.d }));
+function montrerProposes(r, origine) {
+  /* Pour une recherche par nom, les articles en stock ou déjà comptés passent devant ceux à stock nul. */
+  if (r.motif === 'mots') { const nuls = new Set(E.articles.filter(x => x.nul).map(x => x.code)); r.codes = [...r.codes.filter(c => !nuls.has(c)), ...r.codes.filter(c => nuls.has(c))]; }
+  fermerScan();
+  E.filtres = { ...FILTRES_DEPART, codes: r.codes };
+  if (location.hash !== '#saisie') location.hash = 'saisie';
+  appliquerFiltres();
+  const quoi = r.motif === 'code' ? 'code de l\'étiquette' : r.motif === 'reference' ? 'référence' : 'nom du produit';
+  if (r.codes.length === 1) { setTimeout(() => { const champ = $('q-' + r.codes[0]); if (champ) { champ.focus(); champ.select(); } }, 250); dire(r.motif === 'mots' ? origine + ' : article proposé d\'après le nom du produit. Vérifiez que c\'est le bon.' : origine + ' : article trouvé par ' + quoi + '.'); }
+  else dire(origine + ' : ' + r.codes.length + ' articles possibles (' + quoi + '). Choisissez le bon.');
+}
+/* Lecture du texte visible (référence imprimée, code sous le code-barres, nom du produit) par reconnaissance de caractères. */
+let ocr = null, ocrEnCours = false;
+async function lireTexte() {
+  const video = document.querySelector('#lecteur video');
+  if (ocrEnCours) return;
+  if (!video || !video.videoWidth) { $('scanInfo').textContent = 'La caméra n\'est pas encore prête.'; return; }
+  if (!window.Tesseract) { $('scanInfo').textContent = 'La lecture de texte n\'a pas pu être chargée. Vérifiez la connexion puis rechargez la page.'; return; }
+  ocrEnCours = true; $('scanTexte').disabled = true;
+  try {
+    /* Image figée : bande centrale de la vue, agrandie pour que les petits caractères soient lisibles. */
+    const hl = Math.round(video.videoHeight * 0.7), y0 = Math.round((video.videoHeight - hl) / 2), ech = Math.min(3, Math.max(1, 1600 / video.videoWidth));
+    const c = document.createElement('canvas'); c.width = Math.round(video.videoWidth * ech); c.height = Math.round(hl * ech);
+    c.getContext('2d').drawImage(video, 0, y0, video.videoWidth, hl, 0, 0, c.width, c.height);
+    if (!ocr) {
+      $('scanInfo').textContent = 'Préparation de la lecture de texte (au premier usage, quelques mégaoctets à télécharger)…';
+      ocr = await Tesseract.createWorker('eng', 1, { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int' });
+    }
+    $('scanInfo').textContent = 'Lecture du texte en cours…';
+    const res = await ocr.recognize(c);
+    const texte = (res.data.text || '').replace(/\s+/g, ' ').trim();
+    const r = reconnaitre(texte, fichesLecture());
+    if (!lecteur) return;
+    if (r.codes.length) montrerProposes(r, 'Texte lu');
+    else $('scanInfo').textContent = (texte ? 'Texte lu : « ' + texte.slice(0, 90) + ' ». ' : 'Aucun texte lisible. ') + 'Aucun article reconnu : rapprochez le téléphone du texte, éclairez bien, puis réessayez.';
+  } catch (e) { ocr = null; $('scanInfo').textContent = 'La lecture de texte a échoué. Vérifiez la connexion internet puis réessayez.'; }
+  finally { ocrEnCours = false; $('scanTexte').disabled = false; }
 }
 $('btnScan').addEventListener('click', async () => {
   if (!window.Html5Qrcode) { dire('Le lecteur de codes-barres n\'a pas pu être chargé. Vérifiez la connexion puis rechargez la page.'); return; }
-  $('scanInfo').textContent = 'Placez le code-barres de l\'étiquette blanche (code P…) dans le cadre.';
+  $('scanInfo').textContent = 'Visez un code-barres : il est lu tout seul. Sinon, cadrez la référence ou le nom du produit et touchez « Lire le texte ».';
   $('dlgScan').showModal();
   try {
     lecteur = new Html5Qrcode('lecteur');
@@ -1013,6 +1084,7 @@ $('btnScan').addEventListener('click', async () => {
   }
 });
 $('scanFermer').addEventListener('click', fermerScan);
+$('scanTexte').addEventListener('click', lireTexte);
 $('dlgScan').addEventListener('cancel', ev => { ev.preventDefault(); fermerScan(); });
 
 /* ---------- Sauvegarde et restauration ---------- */
