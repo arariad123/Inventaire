@@ -117,7 +117,7 @@ tr:last-child td{border-bottom:0}
 th.droite,td.droite{text-align:right}
 .des{font-weight:500}
 .sousligne{font-size:12px;color:var(--doux)}
-.trace{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:500;margin-bottom:2px}
+.trace{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:500;margin-bottom:2px;overflow-wrap:anywhere}
 .phys{display:flex;gap:6px;justify-content:flex-end;align-items:center}
 .ajout{font-weight:600;min-width:34px;padding:6px 0}
 .qte{width:92px;text-align:right;border:1px solid var(--trait);border-radius:6px;padding:6px 8px;background:var(--fond);font-family:var(--mono)}
@@ -129,7 +129,7 @@ tr.non .qte{border-color:var(--accent)}
   #vue-saisie .cadre{background:none;border:0;overflow:visible}
   #liste,#liste tbody{display:block}
   #liste thead{display:none}
-  #liste tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+  #liste tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:10px}
   #liste tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px;background:var(--carte);border:1px solid var(--trait);border-radius:10px;align-content:start}
   #liste tr.signal{border-left:5px solid var(--alerte)}
   #liste tr.compte{border-left:5px solid var(--ok)}
@@ -143,13 +143,15 @@ tr.non .qte{border-color:var(--accent)}
   #liste td.c-stock{text-align:left;font-size:26px;font-weight:600;font-family:var(--titre);align-self:center;order:1}
   #liste td.c-stock::before{display:block;font-family:var(--corps);font-weight:400}
   #liste td.c-stock .pastille,#liste td.c-stock .sousligne{font-family:var(--corps);font-weight:500}
-  #liste td.c-phys{order:2;align-self:center}
-  #liste td.c-ecart{order:3;text-align:left;font-size:15px}
-  #liste td.c-val{order:4;font-size:15px;align-self:center}
+  #liste td.c-ecart{order:2;text-align:right;font-size:15px;align-self:center}
+  #liste td.c-phys{order:3;grid-column:1/-1;margin-top:4px}
+  #liste td.c-val{order:4;grid-column:1/-1;font-size:16px;font-weight:600}
+  #liste td.c-phys::before{content:"Quantité physique";display:block;font-size:11px;color:var(--doux);text-transform:uppercase;text-align:left;margin-bottom:2px}
+  .trace{font-size:15px;text-align:left}
   #liste .pastille{font-size:14px;padding:3px 10px}
   .phys{justify-content:stretch}
-  .qte{flex:1;width:auto;min-width:0;font-size:22px;padding:10px;min-height:54px;border-width:2px}
-  .ajout{min-width:54px;min-height:54px;font-size:24px;padding:0}
+  .qte{flex:1 1 auto;width:auto;min-width:130px;font-size:28px;font-weight:600;padding:10px 14px;min-height:64px;border-width:2px;text-align:center}
+  .ajout{flex:0 0 64px;min-width:64px;min-height:64px;font-size:30px;padding:0}
   .entete .actions #btnImport{display:none}
   .onglets a{flex:1;text-align:center;padding:12px 6px;font-size:16px}
   .plus .btn{width:100%;min-height:50px;font-size:16px}
@@ -659,13 +661,18 @@ function enregistrer(code, q, saisi) {
   }
   Promise.resolve(E.magasin.ecrireSaisie(E.ex, code, v)).catch(() => dire('La quantité de ' + code + ' n\'a pas pu être enregistrée. Vérifiez la connexion puis saisissez-la de nouveau.'));
 }
-$('lignes').addEventListener('change', ev => {
+$('lignes').addEventListener('change', async ev => {
   const i = ev.target; if (!i.classList.contains('qte')) return;
   const brut = i.value.replace(/\s/g, ''), avant = E.saisies[i.dataset.code], deja = avant && avant.q != null ? avant.q : null;
   if (brut === '') { enregistrer(i.dataset.code, null); return; }
   if (brut === '+' || brut === '-') { i.value = deja == null ? '' : String(deja); return; }
   const q = calculer(brut, deja);
   if (q == null || q < 0) { dire('Quantité non valide. Exemples : 8, ou 8+1, ou +1 pour ajouter à la quantité déjà saisie.'); i.value = deja == null ? '' : String(deja); return; }
+  const art = E.stock[i.dataset.code], repere = Math.max(art ? art.b : 0, avant && avant.s != null ? avant.s : 0, deja || 0);
+  if (q >= 1000 && q > 10 * (repere + 10)) {
+    const ok = await demander('Quantité très élevée', [el('p', { text: 'Vous avez saisi ' + fmtQ(q) + ' pour ' + i.dataset.code + ', alors que le stock logiciel est ' + fmtQ(art ? art.b : 0) + '. Est-ce bien la bonne quantité ?' })], 'Oui, enregistrer ' + fmtQ(q));
+    if (!ok) { i.value = deja == null ? '' : String(deja); return; }
+  }
   i.value = String(q);
   enregistrer(i.dataset.code, q, termes(brut));
 });
