@@ -120,6 +120,7 @@ th.droite,td.droite{text-align:right}
 .trace{font-family:var(--mono);font-size:13px;color:var(--accent);font-weight:500;margin-bottom:2px;overflow-wrap:anywhere}
 .phys{display:flex;gap:6px;justify-content:flex-end;align-items:center}
 .ajout{font-weight:600;min-width:34px;padding:6px 0}
+.btn.valider{background:var(--ok);border-color:var(--ok);color:var(--carte);font-weight:600;padding:6px 10px;white-space:nowrap}
 .qte{width:92px;text-align:right;border:1px solid var(--trait);border-radius:6px;padding:6px 8px;background:var(--fond);font-family:var(--mono)}
 tr.signal td:first-child{box-shadow:inset 3px 0 0 var(--alerte)}
 tr.non .qte{border-color:var(--accent)}
@@ -149,9 +150,12 @@ tr.non .qte{border-color:var(--accent)}
   #liste td.c-phys::before{content:"Quantité physique";display:block;font-size:11px;color:var(--doux);text-transform:uppercase;text-align:left;margin-bottom:2px}
   .trace{font-size:15px;text-align:left}
   #liste .pastille{font-size:14px;padding:3px 10px}
-  .phys{justify-content:stretch}
-  .qte{flex:1 1 auto;width:auto;min-width:130px;font-size:28px;font-weight:600;padding:10px 14px;min-height:64px;border-width:2px;text-align:center}
-  .ajout{flex:0 0 64px;min-width:64px;min-height:64px;font-size:30px;padding:0}
+  .phys{justify-content:stretch;flex-wrap:nowrap;gap:5px}
+  .btn.valider{flex:0 0 auto;min-height:64px;font-size:18px;padding:0 10px;order:1}
+  .phys .qte{order:0}
+  .phys .ajout{order:2}
+  .qte{flex:1 1 80px;width:auto;min-width:70px;font-size:28px;font-weight:600;padding:10px 14px;min-height:64px;border-width:2px;text-align:center}
+  .ajout{flex:0 0 46px;min-width:46px;min-height:64px;font-size:28px;padding:0}
   .entete .actions #btnImport{display:none}
   .onglets a{flex:1;text-align:center;padding:12px 6px;font-size:16px}
   .plus .btn{width:100%;min-height:50px;font-size:16px}
@@ -607,7 +611,7 @@ function creerLigne(a) {
     el('td', { class: 'c-fam', text: a.fam }),
     c.pmp = el('td', { class: 'droite c-pmp', 'data-lib': 'PMP' }),
     c.stock = el('td', { class: 'droite c-stock', 'data-lib': 'Stock logiciel' }),
-    el('td', { class: 'droite c-phys' }, c.trace = el('div', { class: 'trace' }), el('div', { class: 'phys' }, saisie, c.moins = el('button', { class: 'btn petit ajout', type: 'button', 'data-ajout': a.code, 'data-signe': '-', title: 'Retirer une quantité', 'aria-label': 'Retirer de la quantité de ' + a.it.d, text: '−' }), c.plus = el('button', { class: 'btn petit ajout', type: 'button', 'data-ajout': a.code, 'data-signe': '+', title: 'Ajouter une quantité trouvée en plus', 'aria-label': 'Ajouter à la quantité de ' + a.it.d, text: '+' }))),
+    el('td', { class: 'droite c-phys' }, c.trace = el('div', { class: 'trace' }), el('div', { class: 'phys' }, saisie, el('button', { class: 'btn principal valider', type: 'button', 'data-valider': a.code, 'aria-label': 'Valider la quantité de ' + a.it.d, text: '✓ Valider' }), c.moins = el('button', { class: 'btn petit ajout', type: 'button', 'data-ajout': a.code, 'data-signe': '-', title: 'Retirer une quantité', 'aria-label': 'Retirer de la quantité de ' + a.it.d, text: '−' }), c.plus = el('button', { class: 'btn petit ajout', type: 'button', 'data-ajout': a.code, 'data-signe': '+', title: 'Ajouter une quantité trouvée en plus', 'aria-label': 'Ajouter à la quantité de ' + a.it.d, text: '+' }))),
     c.ecart = el('td', { class: 'droite c-ecart', 'data-lib': 'Écart' }),
     c.val = el('td', { class: 'droite c-val' }));
   tr._c = c;
@@ -661,10 +665,17 @@ function enregistrer(code, q, saisi) {
   }
   Promise.resolve(E.magasin.ecrireSaisie(E.ex, code, v)).catch(() => dire('La quantité de ' + code + ' n\'a pas pu être enregistrée. Vérifiez la connexion puis saisissez-la de nouveau.'));
 }
-$('lignes').addEventListener('change', async ev => {
-  const i = ev.target; if (!i.classList.contains('qte')) return;
+/* Valide la quantité tapée dans une case. Appelée par le bouton « Valider », la touche Entrée ou la sortie de la case. */
+async function valider(i, annonce) {
+  if (i._enCours || i.value === i._valide) return;
+  i._enCours = true;
+  try { await validerSaisie(i, annonce); } finally { i._enCours = false; i._valide = i.value; }
+}
+$('lignes').addEventListener('change', ev => { if (ev.target.classList.contains('qte')) valider(ev.target, false); });
+$('lignes').addEventListener('input', ev => { if (ev.target.classList.contains('qte')) ev.target._valide = null; });
+async function validerSaisie(i, annonce) {
   const brut = i.value.replace(/\s/g, ''), avant = E.saisies[i.dataset.code], deja = avant && avant.q != null ? avant.q : null;
-  if (brut === '') { enregistrer(i.dataset.code, null); return; }
+  if (brut === '') { enregistrer(i.dataset.code, null); if (annonce && deja != null) dire(i.dataset.code + ' : quantité effacée.'); return; }
   if (brut === '+' || brut === '-') { i.value = deja == null ? '' : String(deja); return; }
   const q = calculer(brut, deja);
   if (q == null || q < 0) { dire('Quantité non valide. Exemples : 8, ou 8+1, ou +1 pour ajouter à la quantité déjà saisie.'); i.value = deja == null ? '' : String(deja); return; }
@@ -675,10 +686,16 @@ $('lignes').addEventListener('change', async ev => {
   }
   i.value = String(q);
   enregistrer(i.dataset.code, q, termes(brut));
-});
+  if (annonce) dire(i.dataset.code + ' : quantité ' + fmtQ(q) + ' enregistrée.');
+}
+/* Garder la case active pendant l'appui sur « Valider », pour que la validation passe par le bouton et affiche sa confirmation. */
+$('lignes').addEventListener('pointerdown', ev => { if (ev.target.closest('[data-valider]')) ev.preventDefault(); });
+$('lignes').addEventListener('mousedown', ev => { if (ev.target.closest('[data-valider]')) ev.preventDefault(); });
 $('lignes').addEventListener('click', ev => {
+  const v = ev.target.closest('[data-valider]');
+  if (v) { const champ = $('q-' + v.dataset.valider); valider(champ, true).then(() => champ.blur()); return; }
   const b = ev.target.closest('[data-ajout]'); if (!b) return;
-  const i = $('q-' + b.dataset.ajout); i.value = b.dataset.signe || '+'; i.focus(); i.setSelectionRange(1, 1);
+  const i = $('q-' + b.dataset.ajout); i.value = b.dataset.signe || '+'; i._valide = null; i.focus(); i.setSelectionRange(1, 1);
 });
 $('lignes').addEventListener('keydown', ev => {
   if (ev.key !== 'Enter' || !ev.target.classList.contains('qte')) return;
