@@ -312,9 +312,9 @@ dialog .pied{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
 
 <dialog id="dlgScan">
   <h2>Scanner une pièce</h2>
-  <p class="doux" id="scanInfo">Visez un code-barres : il est lu tout seul. Sinon, cadrez la référence ou le nom du produit et touchez « Lire le texte ».</p>
+  <p class="doux" id="scanInfo">Visez un code-barres : il est lu tout seul. Sinon, cadrez de près la référence imprimée et touchez « Lire la référence imprimée ».</p>
   <div id="lecteur"></div>
-  <div class="pied"><button class="btn" type="button" id="scanFermer">Fermer</button><button class="btn principal" type="button" id="scanTexte">Lire le texte (référence ou nom)</button></div>
+  <div class="pied"><button class="btn" type="button" id="scanFermer">Fermer</button><button class="btn principal" type="button" id="scanTexte">Lire la référence imprimée</button></div>
 </dialog>
 <dialog id="dlg">
   <h2 id="dlgTitre"></h2>
@@ -457,16 +457,20 @@ function reconnaitre(texte, articles) {
     const refs = [...exacts, ...(exacts.length ? [] : proches), ...cites].slice(0, 20);
     if (refs.length) return { codes: refs, motif: 'reference' };
   }
-  /* Mots du produit : « SW-40 » lu pour « 5W-40 », « 5W » + « 40 » recollés en « 5W40 ». */
-  const bruts = brut.replace(/\bSW(?=[\s\-]?\d)/g, '5W').split(/[^A-Z0-9]+/).filter(Boolean), mots = new Set();
-  bruts.forEach((m, i) => { if (m.length >= 2 && !/^\d$/.test(m)) mots.add(m); if (/^\d+W$/.test(m) && /^\d+$/.test(bruts[i + 1] || '')) mots.add(m + bruts[i + 1]); });
-  if (mots.size < 2) return { codes: [], motif: null };
-  const fiches = articles.map(a => ({ code: a.code, mots: new Set(norm(a.des + ' ' + a.ref).split(/[^A-Z0-9]+/)) }));
-  const poids = {};
-  for (const m of mots) { const n = fiches.reduce((t, f) => t + (f.mots.has(m) ? 1 : 0), 0); if (n) poids[m] = Math.log(1 + articles.length / n); }
-  const notes = fiches.map(f => { let note = 0, nb = 0; for (const m in poids) if (f.mots.has(m)) { note += poids[m]; nb++; } return { code: f.code, note, nb }; }).filter(x => x.nb >= 2).sort((x, y) => y.note - x.note);
-  if (!notes.length) return { codes: [], motif: null };
-  return { codes: notes.filter(x => x.note >= notes[0].note * 0.7).slice(0, 12).map(x => x.code), motif: 'mots' };
+  /* Pas de code ni de référence : on ne devine pas l'article. On rend seulement les mots lus qui existent dans les noms
+     des articles (marque, gamme, viscosité), pour lancer une recherche que la personne complète.
+     « SW-40 » lu pour « 5W-40 », « 5W » + « 40 » recollés en « 5W40 ». */
+  const bruts = brut.replace(/\bISW(?=[\s\-]?\d)/g, '15W').replace(/\bSW(?=[\s\-]?\d)/g, '5W').replace(/\bI(?=\dW[\s\-]?\d)/g, '1').split(/[^A-Z0-9]+/).filter(Boolean), lus = new Set();
+  bruts.forEach((m, i) => { if (/^\d+W$/.test(m) && /^\d+$/.test(bruts[i + 1] || '')) lus.add(m + bruts[i + 1]); else if (m.length >= 3 && /[A-Z]/.test(m)) lus.add(m); });
+  if (!lus.size) return { codes: [], motif: null };
+  const fiches = articles.map(a => new Set(norm(a.des + ' ' + a.ref).split(/[^A-Z0-9]+/)));
+  const banals = new Set(['HUILE', 'FILTRE', 'MOTEUR', 'POUR', 'AVEC', 'KIT', 'JEUX', 'TOTAL']);
+  const frequence = m => fiches.reduce((t, f) => t + (f.has(m) ? 1 : 0), 0);
+  const presents = [...lus].filter(m => !banals.has(m)).map(m => ({ m, n: frequence(m) })).filter(x => x.n > 0).sort((x, y) => y.m.length - x.m.length || x.n - y.n);
+  const mots = [];
+  for (const x of presents) { if (mots.length >= 3) break; if (fiches.some(f => f.has(x.m) && mots.every(k => f.has(k)))) mots.push(x.m); }
+  /* Une viscosité seule (5W40) ne suffit pas : il faut au moins un mot de marque ou de gamme. */
+  return mots.some(m => /^[A-Z]{3,}$/.test(m)) ? { codes: [], motif: 'mots', mots } : { codes: [], motif: null };
 }
 if (typeof module !== 'undefined') module.exports = { norm, nombre, calculer, termes, trace, reconnaitre, lireLignes, comparer, etat, parFamille };
 </script>
@@ -1029,19 +1033,17 @@ function lectureScan(texte) {
   if (!t) return;
   if (E.articles.some(a => passe(a, { ...FILTRES_DEPART, texte: t }))) { codeScanne(t); return; }
   const r = reconnaitre(t, fichesLecture());
-  if (r.codes.length && r.motif !== 'mots') { montrerProposes(r, 'Code-barres ' + t); return; }
-  $('scanInfo').textContent = 'Code lu : ' + t + ' : inconnu dans l\'inventaire. Visez un autre code-barres de la boîte, ou touchez « Lire le texte ».';
+  if (r.codes.length) { montrerProposes(r, 'Code-barres ' + t); return; }
+  $('scanInfo').textContent = 'Code lu : ' + t + ' : inconnu dans l\'inventaire. Visez un autre code-barres de la boîte, ou touchez « Lire la référence imprimée ».';
 }
 const fichesLecture = () => E.articles.map(a => ({ code: a.code, ref: a.it.r, des: a.it.d }));
 function montrerProposes(r, origine) {
-  /* Pour une recherche par nom, les articles en stock ou déjà comptés passent devant ceux à stock nul. */
-  if (r.motif === 'mots') { const nuls = new Set(E.articles.filter(x => x.nul).map(x => x.code)); r.codes = [...r.codes.filter(c => !nuls.has(c)), ...r.codes.filter(c => nuls.has(c))]; }
   fermerScan();
   E.filtres = { ...FILTRES_DEPART, codes: r.codes };
   if (location.hash !== '#saisie') location.hash = 'saisie';
   appliquerFiltres();
-  const quoi = r.motif === 'code' ? 'code de l\'étiquette' : r.motif === 'reference' ? 'référence' : 'nom du produit';
-  if (r.codes.length === 1) { setTimeout(() => { const champ = $('q-' + r.codes[0]); if (champ) { champ.focus(); champ.select(); } }, 250); dire(r.motif === 'mots' ? origine + ' : article proposé d\'après le nom du produit. Vérifiez que c\'est le bon.' : origine + ' : article trouvé par ' + quoi + '.'); }
+  const quoi = r.motif === 'code' ? 'code de l\'étiquette' : 'référence';
+  if (r.codes.length === 1) { setTimeout(() => { const champ = $('q-' + r.codes[0]); if (champ) { champ.focus(); champ.select(); } }, 250); dire(origine + ' : article trouvé par ' + quoi + '.'); }
   else dire(origine + ' : ' + r.codes.length + ' articles possibles (' + quoi + '). Choisissez le bon.');
 }
 /* Lecture du texte visible (référence imprimée, code sous le code-barres, nom du produit) par reconnaissance de caractères. */
@@ -1054,7 +1056,7 @@ async function lireTexte() {
   ocrEnCours = true; $('scanTexte').disabled = true;
   try {
     /* Image figée : bande centrale de la vue, agrandie pour que les petits caractères soient lisibles. */
-    const hl = Math.round(video.videoHeight * 0.7), y0 = Math.round((video.videoHeight - hl) / 2), ech = Math.min(3, Math.max(1, 1600 / video.videoWidth));
+    const hl = Math.round(video.videoHeight * 0.7), y0 = Math.round((video.videoHeight - hl) / 2), ech = Math.min(2, 1200 / video.videoWidth);
     const c = document.createElement('canvas'); c.width = Math.round(video.videoWidth * ech); c.height = Math.round(hl * ech);
     c.getContext('2d').drawImage(video, 0, y0, video.videoWidth, hl, 0, 0, c.width, c.height);
     if (!ocr) {
@@ -1064,16 +1066,26 @@ async function lireTexte() {
     $('scanInfo').textContent = 'Lecture du texte en cours…';
     const res = await ocr.recognize(c);
     const texte = (res.data.text || '').replace(/\s+/g, ' ').trim();
-    const r = reconnaitre(texte, fichesLecture());
+    let r = reconnaitre(texte, fichesLecture());
+    /* Pour une recherche par nom, ne garder que les mots lus avec une bonne certitude. */
+    if (!r.codes.length) r = reconnaitre((res.data.words || []).filter(m => m.confidence >= 70).map(m => m.text).join(' '), fichesLecture());
     if (!lecteur) return;
     if (r.codes.length) montrerProposes(r, 'Texte lu');
+    else if (r.motif === 'mots') {
+      fermerScan();
+      E.filtres = { ...FILTRES_DEPART, texte: r.mots.join(' ') };
+      if (location.hash !== '#saisie') location.hash = 'saisie';
+      appliquerFiltres();
+      dire('Mots lus : ' + r.mots.join(' ') + '. ' + E.vue.length + ' article' + (E.vue.length > 1 ? 's' : '') + ' : complétez la recherche si besoin.');
+      setTimeout(() => $('fTexte').focus(), 250);
+    }
     else $('scanInfo').textContent = (texte ? 'Texte lu : « ' + texte.slice(0, 90) + ' ». ' : 'Aucun texte lisible. ') + 'Aucun article reconnu : rapprochez le téléphone du texte, éclairez bien, puis réessayez.';
   } catch (e) { ocr = null; $('scanInfo').textContent = 'La lecture de texte a échoué. Vérifiez la connexion internet puis réessayez.'; }
   finally { ocrEnCours = false; $('scanTexte').disabled = false; }
 }
 $('btnScan').addEventListener('click', async () => {
   if (!window.Html5Qrcode) { dire('Le lecteur de codes-barres n\'a pas pu être chargé. Vérifiez la connexion puis rechargez la page.'); return; }
-  $('scanInfo').textContent = 'Visez un code-barres : il est lu tout seul. Sinon, cadrez la référence ou le nom du produit et touchez « Lire le texte ».';
+  $('scanInfo').textContent = 'Visez un code-barres : il est lu tout seul. Sinon, cadrez de près la référence imprimée et touchez « Lire la référence imprimée ».';
   $('dlgScan').showModal();
   try {
     lecteur = new Html5Qrcode('lecteur');
