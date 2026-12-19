@@ -519,7 +519,8 @@ function passe(a, f) {
   if (f.cat && !norm(a.cat).includes(norm(f.cat))) return false;
   if (a.nul) { if (f.etat !== 'nul' && !((f.texte || f.nuls) && (f.etat === 'atraiter' || f.etat === ''))) return false; }
   else if (f.etat === 'nul') return false;
-  if (f.etat === 'atraiter' && a.e.compte && a.e.ecart === 0) return false;
+  /* Une recherche par texte trouve tout, y compris les articles comptés sans écart, pour pouvoir les corriger. */
+  if (f.etat === 'atraiter' && !f.texte && a.e.compte && a.e.ecart === 0) return false;
   if (f.etat === 'non' && a.e.compte) return false;
   if (f.etat === 'comptes' && !a.e.compte) return false;
   if (f.etat === 'ecart' && !(a.e.compte && a.e.ecart !== 0)) return false;
